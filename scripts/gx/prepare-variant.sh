@@ -92,7 +92,8 @@ if [[ "$GX_ROOT" == "ksun" ]]; then
     grep -Fq 'ksu_hide_setprocattr' KernelSU-Next/kernel/feature/selinux_hide.c
     grep -Fq 'fake_status->sequence = 0;' KernelSU-Next/kernel/feature/selinux_hide.c
     grep -Fq 'fake_status->policyload = 0;' KernelSU-Next/kernel/feature/selinux_hide.c
-    echo '[N45][KSUN-SUSFS] native sidex SELinux hide retained'
+    python3 scripts/gx/patch-selinux-hide-tail.py
+    echo '[N45][KSUN-SUSFS] native sidex SELinux hide retained + ignored-tail fix applied'
   fi
 fi
 

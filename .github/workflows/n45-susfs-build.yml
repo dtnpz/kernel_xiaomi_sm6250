@@ -5,10 +5,11 @@ on:
     branches:
       - gxterkernl-joyeuse-rev187-xxksu33020-susfs220
       - gxterkernl-joyeuse-rev187-ksun-susfs220
+      - joyeuse-4.14.357-ksun34x-susfs220-ramfix
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -136,6 +137,13 @@ jobs:
             grep -Fq 'ksu_init_hook_selinux_status_open();' "$hide"
             grep -Fq 'ksu_add_shit_to_list' KernelSU-Next/kernel/feature/selinux_hide.h
             grep -Fq '#include "feature/selinux_hide.c"' KernelSU-Next/kernel/selinux/rules.c
+            grep -Fq '/* Truncate ignored tail after scon + tcon */' "$hide"
+
+            # Verify SuperPotato-style RAM management config (PSI + MEMCG + ZRAM_DEDUP, no Simple LMK).
+            grep -Fxq 'CONFIG_PSI=y' out/.config
+            grep -Fxq 'CONFIG_MEMCG=y' out/.config
+            grep -Fxq 'CONFIG_ZRAM_DEDUP=y' out/.config
+            ! grep -Fxq 'CONFIG_ANDROID_SIMPLE_LMK=y' out/.config
 
             # Preserve the #228 lifecycle/Zygisk path in the actual Image.
             grep -Fq 'read init.rc, comm:' "$strings_file"
@@ -153,19 +161,19 @@ jobs:
           md5sum "$zip" > "$zip.md5"
           echo "[SUSFS] verified root=$GX_ROOT version=2.2.0"
 
-      - name: Upload failed-build diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: n45-susfs-build-log-${{ github.run_number }}
-          path: build-compile.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Upload flashable ZIP and metadata
-        uses: actions/upload-artifact@v4
-        with:
-          name: n45-${{ github.ref_name }}
-          path: artifacts/
-          if-no-files-found: error
-          retention-days: 30
+      - name: Publish GitHub Release (zero Actions artifact quota)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          source .gx-variant
+          tag="gxt-4.14.357-ksun34x-susfs220-ramfix-run-${GITHUB_RUN_NUMBER}"
+          notes="Automated build from \`${GITHUB_REF_NAME}\` (${GITHUB_SHA}).
+          - KernelSU-Next (sidex15/legacy-susfs-v2) manual hooks + SuSFS v2.2.0
+          - selinux_hide.c ignored-tail fix (Duck Detector /sys/fs/selinux/access anomaly)
+          - RAM management fix: CONFIG_PSI=y, CONFIG_MEMCG=y, CONFIG_MEMCG_SWAP=y, CONFIG_ZRAM_DEDUP=y, Simple LMK disabled
+          - Tianma NT36675 / Huaxing FT8756 ESD-pin no-flicker fix baked into dtbo.img"
+          gh release create "$tag" artifacts/* \
+            --title "Joyeuse 4.14.357 KSUN34x + SuSFS 2.2.0 + RAM Fix (#${GITHUB_RUN_NUMBER})" \
+            --notes "$notes" \
+            --target "${GITHUB_SHA}"

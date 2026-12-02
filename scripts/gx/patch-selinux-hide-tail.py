@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Fix SELinuxFS /access ignored-tail anomaly in sidex15 selinux_hide.c.
+
+Stock Linux sel_write_access() parses only (scon, tcon, tclass) and ignores any
+trailing text. sidex15's ksu_selinux_transaction_write() previously copied a
+fixed 127 bytes and ran ksu_should_destroy_context() across the entire buffer,
+causing detectors (e.g. Duck Detector's app_zygote probe) that append ':ksu:'
+or ':ksu_file:' in the ignored tail to observe an anomalous -EINVAL.
+
+This patch clamps copy_len to min(size, sizeof(kbuf) - 1) and truncates kbuf
+right after the second whitespace-delimited token (scon + tcon), preserving all
+real /context and /access hiding while matching stock Linux on ignored tails.
+"""
+from pathlib import Path
+import sys
+
+
+TARGET_DEFAULT = Path("KernelSU-Next/kernel/feature/selinux_hide.c")
+MARKER = "/* Truncate ignored tail after scon + tcon */"
+
+OLD_BLOCK = (
+    "\tchar kbuf[128] = { 0 };\n"
+    "\tif (ksu_copy_from_user_retry(kbuf, buf, 127))\n"
+    "\t\tgoto skip_destroy;\n"
+    "\n"
+    "\tif (!ksu_should_destroy_context(kbuf))\n"
+    "\t\tgoto skip_destroy;\n"
+)
+
+NEW_BLOCK = (
+    "\tsize_t copy_len;\n"
+    "\tchar kbuf[128] = { 0 };\n"
+    "\tchar *p;\n"
+    "\n"
+    "\tcopy_len = (size < sizeof(kbuf) - 1) ? size : (sizeof(kbuf) - 1);\n"
+    "\tif (!copy_len)\n"
+    "\t\tgoto skip_destroy;\n"
+    "\n"
+    "\tif (ksu_copy_from_user_retry(kbuf, buf, copy_len))\n"
+    "\t\tgoto skip_destroy;\n"
+    "\tkbuf[copy_len] = '\\0';\n"
+    "\n"
+    f"\t{MARKER}\n"
+    "\tp = kbuf;\n"
+    "\twhile (*p == ' ' || *p == '\\t')\n"
+    "\t\tp++;\n"
+    "\twhile (*p && *p != ' ' && *p != '\\t' && *p != '\\n' && *p != '\\r')\n"
+    "\t\tp++;\n"
+    "\twhile (*p == ' ' || *p == '\\t')\n"
+    "\t\tp++;\n"
+    "\twhile (*p && *p != ' ' && *p != '\\t' && *p != '\\n' && *p != '\\r')\n"
+    "\t\tp++;\n"
+    "\t*p = '\\0';\n"
+    "\n"
+    "\tif (!ksu_should_destroy_context(kbuf))\n"
+    "\t\tgoto skip_destroy;\n"
+)
+
+
+def patch_file(path: Path) -> None:
+    raw = path.read_bytes()
+    eol = "\r\n" if b"\r\n" in raw else "\n"
+    text = raw.decode("utf-8").replace("\r\n", "\n")
+
+    if MARKER in text:
+        print(f"[N45][KSUN-SUSFS] selinux_hide ignored-tail patch already applied: {path}")
+        return
+
+    count = text.count(OLD_BLOCK)
+    if count != 1:
+        raise SystemExit(
+            f"[N45][KSUN-SUSFS] expected 1 ksu_selinux_transaction_write anchor in {path}, found {count}"
+        )
+
+    patched = text.replace(OLD_BLOCK, NEW_BLOCK, 1)
+    if eol == "\r\n":
+        patched = patched.replace("\n", "\r\n")
+    path.write_bytes(patched.encode("utf-8"))
+    print(f"[N45][KSUN-SUSFS] applied selinux_hide ignored-tail fix: {path}")
+
+
+def main() -> None:
+    target = Path(sys.argv[1]) if len(sys.argv) > 1 else TARGET_DEFAULT
+    patch_file(target)
+
+
+if __name__ == "__main__":
+    main()

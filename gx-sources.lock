@@ -34,7 +34,7 @@ KSUN_LEGACY_COMMIT=a54e4fa46c6cc25bcaa055cf14d790194beffed8
 # Pin the exact commit; do not float legacy-susfs-v2 in release builds.
 KSUN_SUSFS_REPO=https://github.com/sidex15/KernelSU-Next.git
 KSUN_SUSFS_BRANCH=legacy-susfs-v2
-KSUN_SUSFS_COMMIT=f110cddc07e27b21ad77c6c31261660efb25dce4
+KSUN_SUSFS_COMMIT=d999a2aff11575c6e2f520129ecffb7c6058fb02
 
 # Linux 4.14 SUSFS v2.2.0 compatibility references.
 SUSFS_414_BACKPORT_REPO=https://github.com/sidex15/android_kernel_lge_sm8150.git

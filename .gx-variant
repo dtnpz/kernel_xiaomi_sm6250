@@ -1,5 +1,5 @@
 GX_VARIANT="REV187"
-GX_ZIP="Gxterkernl-joyeuse-4.14.357-rev187.zip"
+GX_ZIP="Gxterkernl-joyeuse-4.14.357-rev187-ksun34x-susfs220-ramfix.zip"
 GX_ROOT="ksun"
 GX_SUSFS="1"
 GX_BP="0"
