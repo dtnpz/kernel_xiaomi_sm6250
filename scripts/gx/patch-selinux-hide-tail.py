@@ -25,12 +25,18 @@ OLD_BLOCK = (
     "\n"
     "\tif (!ksu_should_destroy_context(kbuf))\n"
     "\t\tgoto skip_destroy;\n"
+    "\n"
+    "\t// or copy_to_user? is it writable? or we vm_mmap? or hunt for writable section on start_stack again?\n"
+    "\t// NOTE: if this is 'timeable', to equalize, we should call selinux_transaction_write_fn before ret EINVAL\n"
+    "\tpr_info(\"selinux_hide: selinux_transaction_write: destroy: %s \\n\", kbuf);\n"
+    "\treturn -EINVAL;\n"
 )
 
 NEW_BLOCK = (
     "\tsize_t copy_len;\n"
     "\tchar kbuf[128] = { 0 };\n"
     "\tchar *p;\n"
+    "\tssize_t rv;\n"
     "\n"
     "\tcopy_len = (size < sizeof(kbuf) - 1) ? size : (sizeof(kbuf) - 1);\n"
     "\tif (!copy_len)\n"
@@ -54,6 +60,16 @@ NEW_BLOCK = (
     "\n"
     "\tif (!ksu_should_destroy_context(kbuf))\n"
     "\t\tgoto skip_destroy;\n"
+    "\n"
+    "\t/* Equalize transaction state (simple_transaction_get) and timing with stock Linux */\n"
+    "\trv = selinux_transaction_write_fn(file, buf, size, pos);\n"
+    "\tif (rv < 0)\n"
+    "\t\treturn rv;\n"
+    "\tif (file->private_data) {\n"
+    "\t\tstruct simple_transaction_argresp *ar = file->private_data;\n"
+    "\t\tar->size = 0;\n"
+    "\t}\n"
+    "\treturn -EINVAL;\n"
 )
 
 
