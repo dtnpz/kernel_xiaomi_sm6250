@@ -4,8 +4,8 @@ set -euo pipefail
 ROOT_DIR="$(git rev-parse --show-toplevel)"
 cd "$ROOT_DIR"
 
-INTERNAL_RELEASE="4.14.357-Gxterkernl-joyeuse-rev187"
-LOCAL_SUFFIX="-Gxterkernl-joyeuse-rev187"
+INTERNAL_RELEASE="4.14.357-Gxter"
+LOCAL_SUFFIX="-Gxter"
 
 if [[ ! -f .gx-variant ]]; then
   echo "Missing .gx-variant metadata." >&2

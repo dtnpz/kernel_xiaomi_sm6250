@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           source .gx-variant
-          internal='4.14.357-Gxterkernl-joyeuse-rev187'
+          internal='4.14.357-Gxter'
           display='Gxterkernl-joyeuse-4.14.357-rev187'
           actual="$(cat out/include/config/kernel.release)"
           test "$actual" = "$internal"
