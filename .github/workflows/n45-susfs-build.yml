@@ -38,14 +38,13 @@ jobs:
           display = 'Gxterkernl-joyeuse-4.14.357-rev187'
           p = Path('kernel/sys.c')
           s = p.read_text()
-          old = '''\tif (!strncmp(current->comm, "bpfloader", 9) ||
+          # Keep netbpfload in the 5.4.0 uname spoof! Android 15 (V) NetBpfLoad
+          # aborts init with "Android V requires kernel 4.19." if it sees 4.14.
+          required = '''\tif (!strncmp(current->comm, "bpfloader", 9) ||
           \t    !strncmp(current->comm, "netbpfload", 10) ||
           \t    !strncmp(current->comm, "netd", 4)) {'''
-          new = '''\tif (!strncmp(current->comm, "bpfloader", 9) ||
-          \t    !strncmp(current->comm, "netd", 4)) {'''
-          if old not in s:
-              raise SystemExit('netbpfload uname spoof anchor not found')
-          s = s.replace(old, new, 1)
+          if required not in s:
+              raise SystemExit('netbpfload uname spoof missing in kernel/sys.c')
           anchor = '''\t\tstrcpy(tmp.release, "5.4.0");
           \t\tpr_debug("fake uname: %s/%d release=%s\\n",
           \t\t\t current->comm, current->pid, tmp.release);
