@@ -22,6 +22,7 @@
  */
 
 #include <linux/errno.h>
+#include <linux/bpf-cgroup.h>
 #include <linux/types.h>
 #include <linux/socket.h>
 #include <linux/sockios.h>
@@ -460,6 +461,9 @@ try_again:
 						    inet6_iif(skb));
 		}
 		*addr_len = sizeof(*sin6);
+
+		BPF_CGROUP_RUN_PROG_UDP6_RECVMSG_LOCK(sk,
+						      (struct sockaddr *)sin6);
 	}
 
 	if (udp_sk(sk)->gro_enabled)
@@ -1230,6 +1234,10 @@ int udpv6_sendmsg(struct sock *sk, struct msghdr *msg, size_t len)
 		case AF_INET6:
 			if (addr_len < SIN6_LEN_RFC2133)
 				return -EINVAL;
+			err = BPF_CGROUP_RUN_PROG_UDP6_SENDMSG_LOCK(sk,
+						    (struct sockaddr *)sin6);
+			if (err)
+				return err;
 			daddr = &sin6->sin6_addr;
 			if (ipv6_addr_any(daddr) &&
 			    ipv6_addr_v4mapped(&np->saddr))

@@ -52,7 +52,7 @@ jobs:
           \t\tpr_debug("fake uname: %s/%d release=%s\\n",
           \t\t\t current->comm, current->pid, tmp.release);
           \t}'''
-          replacement = f'''\t\tstrcpy(tmp.release, "5.4.0");
+          replacement = f'''\t\tstrcpy(tmp.release, "5.4.286");
           \t\tpr_debug("fake uname: %s/%d release=%s\\n",
           \t\t\t current->comm, current->pid, tmp.release);
           \t}} else if (!strcmp(current->comm, "uname") ||
