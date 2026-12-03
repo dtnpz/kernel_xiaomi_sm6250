@@ -4810,6 +4810,64 @@ const struct bpf_verifier_ops cg_sock_addr_prog_ops = {
 	.convert_ctx_access	= sock_addr_convert_ctx_access,
 };
 
+static const struct bpf_func_proto *
+cg_sockopt_func_proto(enum bpf_func_id func_id, const struct bpf_prog *prog)
+{
+	switch (func_id) {
+	case BPF_FUNC_get_current_uid_gid:
+		return &bpf_get_current_uid_gid_proto;
+	case BPF_FUNC_get_current_pid_tgid:
+		return &bpf_get_current_pid_tgid_proto;
+	default:
+		return bpf_base_func_proto(func_id);
+	}
+}
+
+static bool cg_sockopt_is_valid_access(int off, int size,
+				       enum bpf_access_type type,
+				       const struct bpf_prog *prog,
+				       struct bpf_insn_access_aux *info)
+{
+	const int size_default = sizeof(__u32);
+
+	if (off < 0 || off >= sizeof(struct bpf_sockopt))
+		return false;
+	if (off % size != 0)
+		return false;
+
+	if (type == BPF_WRITE) {
+		switch (off) {
+		case offsetof(struct bpf_sockopt, retval):
+			if (prog->expected_attach_type != BPF_CGROUP_GETSOCKOPT)
+				return false;
+			return size == size_default;
+		case offsetof(struct bpf_sockopt, optname):
+		case offsetof(struct bpf_sockopt, level):
+			if (prog->expected_attach_type != BPF_CGROUP_SETSOCKOPT)
+				return false;
+			return size == size_default;
+		case offsetof(struct bpf_sockopt, optlen):
+			return size == size_default;
+		default:
+			return false;
+		}
+	}
+
+	switch (off) {
+	case offsetof(struct bpf_sockopt, sk):
+	case offsetof(struct bpf_sockopt, optval):
+	case offsetof(struct bpf_sockopt, optval_end):
+		return size == sizeof(__u64);
+	default:
+		return size == size_default;
+	}
+}
+
+const struct bpf_verifier_ops cg_sockopt_prog_ops = {
+	.get_func_proto		= cg_sockopt_func_proto,
+	.is_valid_access	= cg_sockopt_is_valid_access,
+};
+
 const struct bpf_verifier_ops sock_ops_prog_ops = {
 	.get_func_proto		= sock_ops_func_proto,
 	.is_valid_access	= sock_ops_is_valid_access,
