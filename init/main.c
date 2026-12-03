@@ -573,14 +573,13 @@ asmlinkage __visible void __init start_kernel(void)
 
 	pr_notice("Kernel command line: %s\n", boot_command_line);
 
-	p = NULL;
-	p= strstr(command_line, "androidboot.fpsensor=fpc");
-	if(p) {
-		fpsensor = 1;//fpc fingerprint
-		printk("I am fpc fingerprint");
+	p = strstr(command_line, "androidboot.fpsensor=gdx");
+	if (p || strstr(command_line, "androidboot.fpsensor=goodix")) {
+		fpsensor = 2; //goodix fingerprint
+		printk("I am goodix fingerprint\n");
 	} else {
-		fpsensor = 2;//goodix fingerprint
-		printk("I am goodix fingerprint");
+		fpsensor = 1; //fpc fingerprint
+		printk("I am fpc fingerprint\n");
 	}
 
 	/* parameters may set static keys */
