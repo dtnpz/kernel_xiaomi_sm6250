@@ -89,10 +89,19 @@ def patch_file(path: Path) -> None:
         )
 
     patched = text.replace(OLD_BLOCK, NEW_BLOCK, 1)
+    # Remove hot-path pr_info() calls that cause ~50-100us timing spikes on KSU probes
+    patched = patched.replace(
+        '\tpr_info("selinux_hide: setprocattr: destroy: %s\\n", buf);\n',
+        '',
+    )
+    patched = patched.replace(
+        '\tpr_info("selinux_hide: sel_open_handle_status: served fake_page\\n");\n',
+        '',
+    )
     if eol == "\r\n":
         patched = patched.replace("\n", "\r\n")
     path.write_bytes(patched.encode("utf-8"))
-    print(f"[N45][KSUN-SUSFS] applied selinux_hide ignored-tail fix: {path}")
+    print(f"[N45][KSUN-SUSFS] applied selinux_hide ignored-tail + timing fix: {path}")
 
 
 def main() -> None:
