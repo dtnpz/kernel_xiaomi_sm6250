@@ -573,14 +573,10 @@ asmlinkage __visible void __init start_kernel(void)
 
 	pr_notice("Kernel command line: %s\n", boot_command_line);
 
-	p = strstr(command_line, "androidboot.fpsensor=gdx");
-	if (p || strstr(command_line, "androidboot.fpsensor=goodix")) {
-		fpsensor = 2; //goodix fingerprint
-		printk("I am goodix fingerprint\n");
-	} else {
-		fpsensor = 1; //fpc fingerprint
-		printk("I am fpc fingerprint\n");
-	}
+	/* joyeuse uses FPC1020; bootloader sometimes misreports androidboot.fpsensor=gdx on warm reboot */
+	(void)p;
+	fpsensor = 1; //fpc fingerprint
+	printk("I am fpc fingerprint\n");
 
 	/* parameters may set static keys */
 	jump_label_init();
