@@ -98,6 +98,27 @@ def patch_file(path: Path) -> None:
         '\tpr_info("selinux_hide: sel_open_handle_status: served fake_page\\n");\n',
         '',
     )
+    # Mutate the type field (after 2nd ':') in ksu_hide_setprocattr() so SELinux
+    # follows the exact same user->role->type-lookup miss path (0 ns timing delta).
+    old_setproc = '\tstr[1] = \'1\';\n'
+    new_setproc = (
+        '\t{\n'
+        '\t\tsize_t idx, colons = 0;\n'
+        '\t\tfor (idx = 0; idx + 1 < size; idx++) {\n'
+        '\t\t\tif (str[idx] == \':\' && ++colons == 2) {\n'
+        '\t\t\t\tstr[idx + 1] = \'1\';\n'
+        '\t\t\t\tbreak;\n'
+        '\t\t\t}\n'
+        '\t\t}\n'
+        '\t\tif (colons < 2 && size > 1)\n'
+        '\t\t\tstr[1] = \'1\';\n'
+        '\t}\n'
+    )
+    if patched.count(old_setproc) != 1:
+        raise SystemExit(
+            f"[N45][KSUN-SUSFS] expected 1 setprocattr str[1] anchor in {path}, found {patched.count(old_setproc)}"
+        )
+    patched = patched.replace(old_setproc, new_setproc, 1)
     if eol == "\r\n":
         patched = patched.replace("\n", "\r\n")
     path.write_bytes(patched.encode("utf-8"))
