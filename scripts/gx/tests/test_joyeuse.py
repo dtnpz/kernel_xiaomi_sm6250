@@ -235,6 +235,101 @@ class JoyeuseRegressionTests(unittest.TestCase):
                         self.assertEqual(item.read_bytes(), expected)
                     entry.write_bytes(member.encode())
 
+    def test_selinux_hide_dirty_access_deny_mask_is_surgical(self):
+        script = (ROOT / 'scripts/gx/patch-selinux-hide-tail.py').read_text()
+        body = script.split('NEW_DIRTY_LOGIC = """', 1)[1].split('"""', 1)[0]
+        body = body.replace("\\\\0", "\\0")
+        harness = f'''
+#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef uint16_t u16;
+typedef uint32_t u32;
+#define ARRAY_SIZE(a) (sizeof(a) / sizeof((a)[0]))
+#define SIMPLE_TRANSACTION_LIMIT 4095
+#define KSU_HAS_SELINUX_STATE 1
+#define scnprintf snprintf
+
+struct simple_transaction_argresp {{
+    size_t size;
+    char data[256];
+}};
+struct policydb {{ int dummy; }};
+struct selinux_ss {{ int policy_rwlock; struct policydb policydb; }};
+struct selinux_state {{ bool initialized; struct selinux_ss *ss; }};
+static struct selinux_ss mock_ss = {{ 0, {{ 0 }} }};
+static struct selinux_state selinux_state = {{ true, &mock_ss }};
+static void read_lock(int *l) {{ (void)l; }}
+static void read_unlock(int *l) {{ (void)l; }}
+static u16 string_to_security_class(struct policydb *p, const char *name) {{
+    (void)p;
+    if (!strcmp(name, "process")) return 2;
+    if (!strcmp(name, "file")) return 6;
+    if (!strcmp(name, "filesystem")) return 3;
+    if (!strcmp(name, "fifo_file")) return 13;
+    return 0;
+}}
+static u32 string_to_av_perm(struct policydb *p, u16 cls, const char *name) {{
+    (void)p;
+    if (cls == 2 && !strcmp(name, "execmem")) return 1U << 25;
+    if (cls == 6 && !strcmp(name, "execute")) return 1U << 14;
+    if (cls == 6 && !strcmp(name, "execute_no_trans")) return 1U << 25;
+    if (cls == 6 && !strcmp(name, "execmod")) return 1U << 22;
+    if (cls == 3 && !strcmp(name, "associate")) return 1U << 7;
+    if (cls == 13 && !strcmp(name, "open")) return 1U << 17;
+    return 0;
+}}
+
+{body}
+
+int main(void) {{
+    struct simple_transaction_argresp ar;
+    u32 mask;
+
+    /* 1. system_server -> system_server process: clear ONLY execmem (bit 25) */
+    mask = ksu_dirty_access_deny_mask("u:r:system_server:s0", "u:r:system_server:s0", 2);
+    assert(mask == (1U << 25));
+    strcpy(ar.data, "2257ffd ffffffff 0 ffffffff 6 0");
+    ksu_fix_access_response(&ar, mask);
+    assert(!strcmp(ar.data, "257ffd ffffffff 0 ffffffff 1 0"));
+
+    /* 2. system_server -> apk_data_file file: clear ONLY execute + execute_no_trans */
+    mask = ksu_dirty_access_deny_mask("u:r:system_server:s0", "u:object_r:apk_data_file:s0", 6);
+    assert(mask == ((1U << 14) | (1U << 25)));
+    strcpy(ar.data, "1147fff ffffffff 0 ffffffff 6 0");
+    ksu_fix_access_response(&ar, mask);
+    assert(!strcmp(ar.data, "1143fff ffffffff 0 ffffffff 1 0"));
+
+    /* 3. kernel -> adb_data_file: full deny across classes */
+    mask = ksu_dirty_access_deny_mask("u:r:kernel:s0", "u:object_r:adb_data_file:s0", 6);
+    assert(mask == 0xffffffffU);
+    strcpy(ar.data, "ffffffff ffffffff 0 ffffffff 6 0");
+    ksu_fix_access_response(&ar, mask);
+    assert(!strcmp(ar.data, "0 ffffffff 0 ffffffff 1 0"));
+
+    /* 4. Wrong class on system_server -> system_server must NOT clear bits */
+    mask = ksu_dirty_access_deny_mask("u:r:system_server:s0", "u:r:system_server:s0", 6);
+    assert(mask == 0);
+
+    /* 5. Legitimate stock control query stays untouched (only seqno -> 1) */
+    mask = ksu_dirty_access_deny_mask("u:r:app_zygote:s0", "u:r:app_zygote:s0", 2);
+    assert(mask == 0);
+    strcpy(ar.data, "12345 ffffffff 0 ffffffff 6 0");
+    ksu_fix_access_response(&ar, mask);
+    assert(!strcmp(ar.data, "12345 ffffffff 0 ffffffff 1 0"));
+
+    return 0;
+}}
+'''
+        src = self.work / 'dirty_mask.c'
+        exe = self.work / 'dirty_mask'
+        src.write_text(harness)
+        run('cc', '-Wall', '-Wextra', '-Werror', str(src), '-o', str(exe))
+        run(str(exe))
+
 
 if __name__ == '__main__':
     unittest.main()

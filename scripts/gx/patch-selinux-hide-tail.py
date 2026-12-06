@@ -21,16 +21,188 @@ Fixes four detection vectors in upstream legacy's kernel/feature/selinux_hide.c:
      any trailing text after tclass.
    - /context scans only up to the first NUL byte while forwarding the original
      `size` bytes to orig_sel_write().
-4. Complete hidden-type coverage:
+4. Complete hidden-type & DirtySepolicy coverage:
    - Track additional detector probe types (adbroot, xposed_file, zygisk_file,
      yukizygisk_file).
+   - Add kernel -> adb_data_file full deny and dynamically resolve policy-space
+     permission bits (process:execmem, file:execute/execute_no_trans, etc.) via
+     string_to_security_class()/string_to_av_perm() so DirtySepolicy 2.2 rules
+     are masked surgically while preserving all legitimate stock permissions.
 """
 from pathlib import Path
 import sys
 
 
 TARGET_DEFAULT = Path("KernelSU-Next/kernel/feature/selinux_hide.c")
-MARKER = "/* Constant-time SELinux hide + orig forwarding */"
+MARKER = "/* Constant-time SELinux hide + orig forwarding + surgical dirty-perm mask */"
+
+
+OLD_INCLUDES = """#include "feature/selinux_hide.h"
+#include "compat/kernel_compat.h\""""
+
+NEW_INCLUDES = """#include "feature/selinux_hide.h"
+#include "compat/kernel_compat.h"
+#include <linux/flex_array.h>
+#include "security.h"
+#include "ss/policydb.h"
+#include "ss/services.h\""""
+
+
+OLD_DIRTY_LOGIC = """struct ksu_dirty_rule {
+    const char *scon;
+    const char *tcon;
+};
+
+static const struct ksu_dirty_rule ksu_dirty_rules[] = {
+    { "u:r:shell:s0",         "u:r:su:s0"                   },
+    { "u:r:adbd:s0",          "u:r:adbroot:s0"              },
+    { "u:r:zygote:s0",        "u:object_r:adb_data_file:s0" },
+    { "u:r:magisk:s0",        "u:r:droidspacesd:s0"         },
+    { "u:r:su:s0",            "u:r:droidspacesd:s0"         },
+    { "u:r:system_server:s0", "u:r:droidspacesd:s0"         },
+};
+
+static bool ksu_is_dirty_access_query(const char *scon, const char *tcon)
+{
+    int i;
+
+    for (i = 0; i < ARRAY_SIZE(ksu_dirty_rules); i++) {
+        const struct ksu_dirty_rule *r = &ksu_dirty_rules[i];
+        if (!strcmp(scon, r->scon) && !strcmp(tcon, r->tcon))
+            return true;
+    }
+    return false;
+}
+
+static void ksu_fix_access_response(void *private_data, bool deny)
+{
+    struct simple_transaction_argresp *ar = private_data;
+    unsigned int allowed, ff, auditallow, auditdeny, flags, seqno;
+    char buf[64];
+    int len;
+
+    if (!ar)
+        return;
+
+    if (sscanf(ar->data, "%x %x %x %x %u %x",
+               &allowed, &ff, &auditallow, &auditdeny, &seqno, &flags) != 6)
+        return;
+
+    if (deny) {
+        allowed    = 0;
+        auditallow = 0;
+        auditdeny  = 0xffffffff;
+        flags      = 0;
+    }
+
+    seqno = 1;
+
+    len = scnprintf(buf, sizeof(buf), "%x %x %x %x %u %x",
+                    allowed, 0xffffffff, auditallow, auditdeny, seqno, flags);
+
+    if (len > 0 && len < (int)SIMPLE_TRANSACTION_LIMIT) {
+        memcpy(ar->data, buf, len);
+        ar->data[len] = '\\0';
+        ar->size = len;
+    }
+}"""
+
+NEW_DIRTY_LOGIC = """struct ksu_dirty_perm_rule {
+    const char *scon;
+    const char *tcon;
+    const char *tclass_name; /* NULL => match any tclass, full deny */
+    const char *perm_name;   /* NULL => deny all permission bits */
+};
+
+static const struct ksu_dirty_perm_rule ksu_dirty_perm_rules[] = {
+    { "u:r:shell:s0",         "u:r:su:s0",                     NULL,         NULL },
+    { "u:r:adbd:s0",          "u:r:adbroot:s0",                NULL,         NULL },
+    { "u:r:zygote:s0",        "u:object_r:adb_data_file:s0",   NULL,         NULL },
+    { "u:r:kernel:s0",        "u:object_r:adb_data_file:s0",   NULL,         NULL },
+    { "u:r:magisk:s0",        "u:r:droidspacesd:s0",           NULL,         NULL },
+    { "u:r:su:s0",            "u:r:droidspacesd:s0",           NULL,         NULL },
+    { "u:r:system_server:s0", "u:r:droidspacesd:s0",           NULL,         NULL },
+    /* Surgical per-permission bitmask hides preserving legitimate stock permissions */
+    { "u:r:system_server:s0", "u:r:system_server:s0",          "process",    "execmem" },
+    { "u:r:system_server:s0", "u:object_r:apk_data_file:s0",   "file",       "execute" },
+    { "u:r:system_server:s0", "u:object_r:apk_data_file:s0",   "file",       "execute_no_trans" },
+    { "u:object_r:rootfs:s0", "u:object_r:tmpfs:s0",           "filesystem", "associate" },
+    { "u:r:kernel:s0",        "u:object_r:tmpfs:s0",           "fifo_file",  "open" },
+    { "u:r:dex2oat:s0",       "u:object_r:dex2oat_exec:s0",    "file",       "execute_no_trans" },
+    { "u:r:zygote:s0",        "u:object_r:system_lib_file:s0", "file",       "execmod" },
+};
+
+static u32 ksu_dirty_access_deny_mask(const char *scon, const char *tcon, unsigned int tclass_num)
+{
+    u32 deny_mask = 0;
+    size_t i;
+#if KSU_HAS_SELINUX_STATE
+    struct selinux_ss *ss = selinux_state.initialized ? selinux_state.ss : NULL;
+#endif
+
+    for (i = 0; i < ARRAY_SIZE(ksu_dirty_perm_rules); i++) {
+        const struct ksu_dirty_perm_rule *r = &ksu_dirty_perm_rules[i];
+
+        if (strcmp(scon, r->scon) || strcmp(tcon, r->tcon))
+            continue;
+
+        if (!r->tclass_name || !r->perm_name)
+            return 0xffffffffU;
+
+#if KSU_HAS_SELINUX_STATE
+        if (ss) {
+            u16 cls;
+            u32 bit = 0;
+
+            read_lock(&ss->policy_rwlock);
+            cls = string_to_security_class(&ss->policydb, r->tclass_name);
+            if (cls && cls == (u16)tclass_num)
+                bit = string_to_av_perm(&ss->policydb, cls, r->perm_name);
+            read_unlock(&ss->policy_rwlock);
+            deny_mask |= bit;
+        }
+#endif
+    }
+
+    return deny_mask;
+}
+
+static void ksu_fix_access_response(void *private_data, u32 deny_mask)
+{
+    struct simple_transaction_argresp *ar = private_data;
+    unsigned int allowed, ff, auditallow, auditdeny, flags, seqno;
+    char buf[64];
+    int len;
+
+    if (!ar)
+        return;
+
+    if (sscanf(ar->data, "%x %x %x %x %u %x",
+               &allowed, &ff, &auditallow, &auditdeny, &seqno, &flags) != 6)
+        return;
+
+    if (deny_mask == 0xffffffffU) {
+        allowed    = 0;
+        auditallow = 0;
+        auditdeny  = 0xffffffffU;
+        flags      = 0;
+    } else if (deny_mask) {
+        allowed    &= ~deny_mask;
+        auditallow &= ~deny_mask;
+        auditdeny  |= deny_mask;
+    }
+
+    seqno = 1;
+
+    len = scnprintf(buf, sizeof(buf), "%x %x %x %x %u %x",
+                    allowed, 0xffffffff, auditallow, auditdeny, seqno, flags);
+
+    if (len > 0 && len < (int)SIMPLE_TRANSACTION_LIMIT) {
+        memcpy(ar->data, buf, len);
+        ar->data[len] = '\\0';
+        ar->size = len;
+    }
+}"""
 
 
 OLD_SHOULD_HIDE = """static bool ksu_should_hide_context(const char *str)
@@ -277,8 +449,10 @@ NEW_SEL_WRITE = """static __nocfi ssize_t ksu_sel_write(struct file *file, const
             return ret;
 
         {
-            bool deny = (parsed == 3 && ksu_is_dirty_access_query(scon, tcon));
-            ksu_fix_access_response(file->private_data, deny);
+            u32 deny_mask = (parsed == 3)
+                ? ksu_dirty_access_deny_mask(scon, tcon, tclass_num)
+                : 0;
+            ksu_fix_access_response(file->private_data, deny_mask);
         }
         return ret;
     }
@@ -373,7 +547,9 @@ def patch_file(path: Path) -> None:
         return
 
     for label, old, new in [
+        ("selinux policydb includes", OLD_INCLUDES, NEW_INCLUDES),
         ("ksu_should_hide_context", OLD_SHOULD_HIDE, NEW_SHOULD_HIDE),
+        ("dirty access deny mask", OLD_DIRTY_LOGIC, NEW_DIRTY_LOGIC),
         ("ksu_sel_write", OLD_SEL_WRITE, NEW_SEL_WRITE),
         ("ksu_proc_pid_attr_write", OLD_PROC_ATTR, NEW_PROC_ATTR),
         ("extra probe types", OLD_INIT_TYPES, NEW_INIT_TYPES),

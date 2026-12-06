@@ -129,7 +129,10 @@ jobs:
             grep -Fq 'fs->sequence    = 0;' "$hide"
             grep -Fq 'fs->policyload  = 0;' "$hide"
             grep -Fq 'filp->private_data = fp;' "$hide"
-            grep -Fq '/* Constant-time SELinux hide + orig forwarding */' "$hide"
+            grep -Fq '/* Constant-time SELinux hide + orig forwarding + surgical dirty-perm mask */' "$hide"
+            grep -Fq 'ksu_dirty_access_deny_mask' "$hide"
+            grep -Fq 'string_to_security_class' "$hide"
+            grep -Fq 'string_to_av_perm' "$hide"
             grep -Fq 'gx_fix_fpsensor_cmdline' init/main.c
             ! grep -Fq 'if (!ret)' kernel/reboot.c || grep -Fq 'ret = reboot_pid_ns(pid_ns, cmd);' kernel/reboot.c
 
@@ -159,7 +162,7 @@ jobs:
           tag="gxt-4.14.357-ksun34x-susfs220-ramfix-run-${GITHUB_RUN_NUMBER}"
           notes="Automated build from \`${GITHUB_REF_NAME}\` (${GITHUB_SHA}).
           - KernelSU-Next v3.4.2 (official legacy @ 465490a266, KERNEL_SU_UAPI_VERSION=5) manual hooks + SuSFS v2.2.0
-          - Constant-time selinux_hide.c with full orig_sel_write/orig_proc_pid_attr_write forwarding (0ns timing delta, same-FD state, ignored access/NUL tails)
+          - Constant-time selinux_hide.c with full orig_sel_write/orig_proc_pid_attr_write forwarding (0ns timing delta, same-FD state, ignored access/NUL tails) + surgical DirtySepolicy 2.2 policydb bitmask hiding (system_server execmem, apk_data_file execute, kernel adb_data_file)
           - Permanent FPC1020 fingerprint fix: rewrites bootloader androidboot.fpsensor=gdx -> fpc before /proc/cmdline & ro.boot.fpsensor are populated
           - Fixed kernel/reboot.c manual hook so sys_reboot no longer returns early on non-KSU calls
           - RAM management fix: CONFIG_PSI=y, CONFIG_MEMCG=y, CONFIG_MEMCG_SWAP=y, CONFIG_ZRAM_DEDUP=y, Simple LMK disabled
