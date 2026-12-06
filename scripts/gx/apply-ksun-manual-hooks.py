@@ -167,7 +167,7 @@ s = replace_once(
 s = replace_once(
     s,
     "\tchar buffer[256];\n\tint ret = 0;\n\n\t/* We only trust the superuser with rebooting the system. */\n",
-    "\tchar buffer[256];\n\tint ret = 0;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tret = ksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n\tif (!ret)\n\t\treturn 0;\n\tret = 0;\n#endif\n\t/* We only trust the superuser with rebooting the system. */\n",
+    "\tchar buffer[256];\n\tint ret = 0;\n\n#ifdef CONFIG_KSU_MANUAL_HOOK\n\tksu_handle_sys_reboot(magic1, magic2, cmd, &arg);\n#endif\n\t/* We only trust the superuser with rebooting the system. */\n",
     "reboot manual hook",
 )
 write(path, s)

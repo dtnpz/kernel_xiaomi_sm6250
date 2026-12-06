@@ -85,15 +85,15 @@ if [[ "$GX_ROOT" == "ksun" ]]; then
     # working #228 no-SUSFS lane carries our narrow 4.14 parity shim.
     python3 scripts/gx/apply-ksun-dirtysepolicy-hide.py
   else
-    # sidex legacy-susfs-v2 already carries its own context/setprocattr/AVC and
-    # fake-status hiding implementation. Do not stack the #228 shim on top of
-    # the same hooks; verify the native implementation in CI instead.
-    grep -Fq 'ksu_selinux_transaction_write' KernelSU-Next/kernel/feature/selinux_hide.c
-    grep -Fq 'ksu_hide_setprocattr' KernelSU-Next/kernel/feature/selinux_hide.c
-    grep -Fq 'fake_status->sequence = 0;' KernelSU-Next/kernel/feature/selinux_hide.c
-    grep -Fq 'fake_status->policyload = 0;' KernelSU-Next/kernel/feature/selinux_hide.c
+    # Official KernelSU-Next legacy v3.4.2 carries its own fops-patched
+    # selinux_hide implementation. Verify its hooks and apply our constant-time
+    # + orig_sel_write/orig_proc_pid_attr_write forwarding hardening.
+    grep -Fq 'ksu_sel_write' KernelSU-Next/kernel/feature/selinux_hide.c
+    grep -Fq 'ksu_proc_pid_attr_write' KernelSU-Next/kernel/feature/selinux_hide.c
+    grep -Fq 'fs->sequence    = 0;' KernelSU-Next/kernel/feature/selinux_hide.c
+    grep -Fq 'fs->policyload  = 0;' KernelSU-Next/kernel/feature/selinux_hide.c
     python3 scripts/gx/patch-selinux-hide-tail.py
-    echo '[N45][KSUN-SUSFS] native sidex SELinux hide retained + ignored-tail fix applied'
+    echo '[N45][KSUN-SUSFS] KSUN v3.4.2 SELinux hide verified + constant-time orig forwarding applied'
   fi
 fi
 

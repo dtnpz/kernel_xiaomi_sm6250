@@ -33,6 +33,10 @@ if [[ "$actual" != "$KSU_COMMIT" ]]; then
   exit 4
 fi
 
+if [[ "${GX_SUSFS:-0}" == "1" ]]; then
+  python3 scripts/gx/apply-ksun-v342-susfs-v2.py "$KSUN_DIR"
+fi
+
 ln -s "../KernelSU-Next/kernel" drivers/kernelsu
 if ! grep -Fq 'obj-$(CONFIG_KSU) += kernelsu/' drivers/Makefile; then
   printf '\nobj-$(CONFIG_KSU) += kernelsu/\n' >> drivers/Makefile

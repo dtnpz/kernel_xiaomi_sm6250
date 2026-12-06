@@ -538,6 +538,29 @@ static void __init mm_init(void)
 
 int fpsensor=1;
 
+static void __init gx_fix_fpsensor_cmdline(char *cmd)
+{
+	char *p;
+
+	if (!cmd)
+		return;
+	while ((p = strstr(cmd, "androidboot.fpsensor=gdx")) != NULL) {
+		p += sizeof("androidboot.fpsensor=") - 1;
+		p[0] = 'f';
+		p[1] = 'p';
+		p[2] = 'c';
+	}
+	while ((p = strstr(cmd, "androidboot.fpsensor=goodix")) != NULL) {
+		p += sizeof("androidboot.fpsensor=") - 1;
+		p[0] = 'f';
+		p[1] = 'p';
+		p[2] = 'c';
+		p[3] = ' ';
+		p[4] = ' ';
+		p[5] = ' ';
+	}
+}
+
 asmlinkage __visible void __init start_kernel(void)
 {
 	char *command_line;
@@ -561,6 +584,9 @@ asmlinkage __visible void __init start_kernel(void)
 	page_address_init();
 	pr_notice("%s", linux_banner);
 	setup_arch(&command_line);
+	/* joyeuse uses FPC1020; rewrite bootloader's intermittent gdx before /proc/cmdline & ro.boot.fpsensor are copied */
+	gx_fix_fpsensor_cmdline(boot_command_line);
+	gx_fix_fpsensor_cmdline(command_line);
 	mm_init_cpumask(&init_mm);
 	setup_command_line(command_line);
 	setup_nr_cpu_ids();

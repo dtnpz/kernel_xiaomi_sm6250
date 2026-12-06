@@ -19,7 +19,6 @@ DEFCONFIG="${GX_DEFCONFIG:-vendor/miatoll-perf_defconfig}"
 TOOLCHAIN_DIR="${GX_TOOLCHAIN_DIR:-$HOME/tools/neutron-clang}"
 OUT_DIR="$ROOT_DIR/out"
 ARTIFACT_DIR="$ROOT_DIR/artifacts"
-AK3_WORK="$ROOT_DIR/.gx-anykernel"
 
 export ARCH=arm64
 export SUBARCH=arm64
@@ -49,7 +48,6 @@ export PATH="$TOOLCHAIN_DIR/bin:$PATH"
 export KBUILD_COMPILER_STRING="$(clang --version | head -n1 | sed -E 's/[[:space:]]+/ /g; s/[[:space:]]+$//')"
 
 mkdir -p "$OUT_DIR" "$ARTIFACT_DIR"
-rm -rf "$AK3_WORK"
 
 # Every N45 variant is built from the same real OpenELA 4.14.357 eLTS delta.
 # This runs before BP/KSU/SUSFS mutation so those layers stay comparable with
@@ -114,6 +112,14 @@ cp "$CONFIG" "$ARTIFACT_DIR/${GX_VARIANT}.config"
   echo "bp=${GX_BP:-0}"
 } > "$ARTIFACT_DIR/${GX_VARIANT}.build-info.txt"
 
+if [[ "$GX_ZIP" != *"4.14.357"* ]]; then
+  echo "[N45] refusing stale/non-357 release filename: $GX_ZIP" >&2
+  exit 4
+fi
+
+PACKAGE_DIR="$(mktemp -d "$ARTIFACT_DIR/.n45-package.XXXXXX")"
+trap 'rm -rf -- "$PACKAGE_DIR"' EXIT
+AK3_WORK="$PACKAGE_DIR/AnyKernel3"
 cp -a AnyKernel3 "$AK3_WORK"
 rm -rf "$AK3_WORK/.git" "$AK3_WORK/.github"
 rm -f "$AK3_WORK/Image" "$AK3_WORK/Image.gz" "$AK3_WORK/Image.gz-dtb" \
@@ -124,45 +130,40 @@ cp "$DTB" "$AK3_WORK/dtb"
 
 (
   cd "$AK3_WORK"
-  zip -qr9 "$ARTIFACT_DIR/$GX_ZIP" . \
+  # Image.gz is already compressed by Kbuild. Level 9 ignores -n in Info-ZIP.
+  zip -qr6 -n .gz "$PACKAGE_DIR/$GX_ZIP" . \
     -x 'README*' 'LICENSE*' '*.git*' '*placeholder*'
 )
 
-ZIP_PATH="$ARTIFACT_DIR/$GX_ZIP"
-if [[ "$GX_ZIP" != *"4.14.357"* ]]; then
-  echo "[N45] refusing stale/non-357 release filename: $GX_ZIP" >&2
-  exit 4
-fi
+# Check payload CRCs with Info-ZIP. Use the directory for the entry checks so
+# required payloads do not have to be decompressed a second time.
+unzip -tqq "$PACKAGE_DIR/$GX_ZIP"
+python3 - "$PACKAGE_DIR/$GX_ZIP" <<'PY'
+import sys
+from zipfile import ZipFile
 
-# A successful compile is not enough: prove that the delivered archive is
-# readable and contains the complete AnyKernel flash payload with non-empty
-# kernel/DTB/DTBO and recovery installer entries.
-unzip -tqq "$ZIP_PATH"
-ZIP_LIST="$(zipinfo -1 "$ZIP_PATH")"
-required_entries=(
-  anykernel.sh
-  tools/ak3-core.sh
-  Image.gz
-  dtbo.img
-  dtb
-  META-INF/com/google/android/update-binary
-  META-INF/com/google/android/updater-script
-)
-for entry in "${required_entries[@]}"; do
-  if ! grep -Fxq "$entry" <<<"$ZIP_LIST"; then
-    echo "[N45] flash ZIP missing required entry: $entry" >&2
-    exit 5
-  fi
-  bytes="$(unzip -p "$ZIP_PATH" "$entry" | wc -c)"
-  if [[ "$bytes" -le 0 ]]; then
-    echo "[N45] flash ZIP contains empty required entry: $entry" >&2
-    exit 6
-  fi
-done
+required = {
+    'Image.gz', 'dtb', 'dtbo.img', 'anykernel.sh', 'tools/ak3-core.sh',
+    'tools/busybox', 'tools/magiskboot',
+    'META-INF/com/google/android/update-binary',
+    'META-INF/com/google/android/updater-script',
+}
+with ZipFile(sys.argv[1]) as archive:
+    members = archive.infolist()
+    entries = {entry.filename: entry.file_size for entry in members}
+    if len(entries) != len(members):
+        sys.exit('[N45] flash ZIP contains duplicate entries')
+    if missing := required - entries.keys():
+        sys.exit('[N45] flash ZIP missing required entries: ' + ', '.join(sorted(missing)))
+    if empty := {name for name in required if entries[name] == 0}:
+        sys.exit('[N45] flash ZIP contains empty required entries: ' + ', '.join(sorted(empty)))
+PY
 
 echo "[N45] flash ZIP validation passed: $GX_ZIP"
+ZIP_PATH="artifacts/$GX_ZIP"
+mv -f -- "$PACKAGE_DIR/$GX_ZIP" "$ZIP_PATH"
 sha256sum "$ZIP_PATH" > "$ZIP_PATH.sha256"
 md5sum "$ZIP_PATH" > "$ZIP_PATH.md5"
 
-printf '[N45] built %s\n' "$ZIP_PATH"
+printf '[N45] built %s\n' "$ARTIFACT_DIR/$GX_ZIP"
 cat "$ZIP_PATH.sha256"

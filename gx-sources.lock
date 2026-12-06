@@ -20,21 +20,21 @@ XXKSU_REPO=https://github.com/backslashxx/KernelSU.git
 XXKSU_TAG=v3.3.0-2
 XXKSU_COMMIT=1d1cc5cf1981dbf8ce3258ba16e1a6b16d9651f2
 
-# KernelSU-Next manager/release target.
+# KernelSU-Next manager/release target (v3.4.2, KERNEL_SU_UAPI_VERSION=5).
 KSUN_REPO=https://github.com/KernelSU-Next/KernelSU-Next.git
-KSUN_RELEASE_TAG=v3.3.0
-KSUN_RELEASE_COMMIT=3b18216f71df189ab3d1b1ce0bdb21be1268e771
+KSUN_RELEASE_TAG=v3.4.2
+KSUN_RELEASE_COMMIT=4c706b5938
 
-# Linux 4.14 must use KernelSU-Next's official legacy/manual-hook lane. Pin the
-# exact commit so a branch update cannot silently change the kernel driver.
+# Linux 4.14 uses KernelSU-Next's official legacy/manual-hook lane pinned to the
+# exact v3.4.2-compatible UAPI v5 commit (right before preinit bumped UAPI to 6).
 KSUN_LEGACY_BRANCH=legacy
-KSUN_LEGACY_COMMIT=a54e4fa46c6cc25bcaa055cf14d790194beffed8
+KSUN_LEGACY_COMMIT=465490a26667ba4cf00b3be975a7e28e53978829
 
-# Non-GKI/manual-hook KernelSU-Next tree carrying the SUSFS v2 ABI.
-# Pin the exact commit; do not float legacy-susfs-v2 in release builds.
-KSUN_SUSFS_REPO=https://github.com/sidex15/KernelSU-Next.git
-KSUN_SUSFS_BRANCH=legacy-susfs-v2
-KSUN_SUSFS_COMMIT=d999a2aff11575c6e2f520129ecffb7c6058fb02
+# Non-GKI/manual-hook KernelSU-Next v3.4.2 (UAPI v5) + our in-tree SUSFS v2.2.0
+# adapter (scripts/gx/apply-ksun-v342-susfs-v2.py).
+KSUN_SUSFS_REPO=https://github.com/KernelSU-Next/KernelSU-Next.git
+KSUN_SUSFS_BRANCH=legacy
+KSUN_SUSFS_COMMIT=465490a26667ba4cf00b3be975a7e28e53978829
 
 # Linux 4.14 SUSFS v2.2.0 compatibility references.
 SUSFS_414_BACKPORT_REPO=https://github.com/sidex15/android_kernel_lge_sm8150.git

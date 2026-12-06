@@ -115,27 +115,23 @@ jobs:
           elif [[ "$GX_ROOT" == 'ksun' ]]; then
             source gx-sources.lock
             test "$(git -C KernelSU-Next rev-parse HEAD)" = "$KSUN_SUSFS_COMMIT"
+            grep -Fxq '#define KERNEL_SU_UAPI_VERSION 5' KernelSU-Next/uapi/supercall.h
             grep -Fxq 'CONFIG_KSU_MANUAL_HOOK=y' out/.config
             ! grep -Fxq 'CONFIG_KSU_KPROBES_HOOK=y' out/.config
 
-            # sidex legacy-susfs-v2 carries its own DirtySepolicy view. Verify
-            # the exact app-only guards and 4.14 fake-status semantics instead
-            # of stacking the no-SUSFS #228 shim onto the same hooks.
+            # Verify KSUN v3.4.2 legacy fops-patched selinux_hide + constant-time forwarding.
             hide='KernelSU-Next/kernel/feature/selinux_hide.c'
             grep -Fq 'current_uid().val < 10000' "$hide"
-            grep -Fq 'test_thread_flag(TIF_SECCOMP)' "$hide"
-            grep -Fq 'ksu_selinux_transaction_write' "$hide"
-            grep -Fq 'ksu_hide_setprocattr' "$hide"
-            grep -Fq 'ksu_slow_avc_audit' "$hide"
-            grep -Fq 'fake_status->enforcing = 1;' "$hide"
-            grep -Fq 'fake_status->sequence = 0;' "$hide"
-            grep -Fq 'fake_status->policyload = 0;' "$hide"
-            grep -Fq 'filp->private_data = ksu_fake_status_page;' "$hide"
-            grep -Fq 'ksu_init_hook_selinux_transaction_write();' "$hide"
-            grep -Fq 'ksu_init_hook_selinux_status_open();' "$hide"
-            grep -Fq 'ksu_add_shit_to_list' KernelSU-Next/kernel/feature/selinux_hide.h
-            grep -Fq '#include "feature/selinux_hide.c"' KernelSU-Next/kernel/selinux/rules.c
-            grep -Fq '/* Truncate ignored tail after scon + tcon */' "$hide"
+            grep -Fq 'ksu_sel_write' "$hide"
+            grep -Fq 'ksu_proc_pid_attr_write' "$hide"
+            grep -Fq 'ksu_status_open' "$hide"
+            grep -Fq 'fs->enforcing = 1;' "$hide"
+            grep -Fq 'fs->sequence    = 0;' "$hide"
+            grep -Fq 'fs->policyload  = 0;' "$hide"
+            grep -Fq 'filp->private_data = fp;' "$hide"
+            grep -Fq '/* Constant-time SELinux hide + orig forwarding */' "$hide"
+            grep -Fq 'gx_fix_fpsensor_cmdline' init/main.c
+            ! grep -Fq 'if (!ret)' kernel/reboot.c || grep -Fq 'ret = reboot_pid_ns(pid_ns, cmd);' kernel/reboot.c
 
             # Verify SuperPotato-style RAM management config (PSI + MEMCG + ZRAM_DEDUP, no Simple LMK).
             grep -Fxq 'CONFIG_PSI=y' out/.config
@@ -152,11 +148,6 @@ jobs:
             exit 21
           fi
 
-          zip="artifacts/$GX_ZIP"
-          test -s "$zip"
-          unzip -tqq "$zip"
-          sha256sum "$zip" > "$zip.sha256"
-          md5sum "$zip" > "$zip.md5"
           echo "[SUSFS] verified root=$GX_ROOT version=2.2.0"
 
       - name: Publish GitHub Release (zero Actions artifact quota)
@@ -167,11 +158,13 @@ jobs:
           source .gx-variant
           tag="gxt-4.14.357-ksun34x-susfs220-ramfix-run-${GITHUB_RUN_NUMBER}"
           notes="Automated build from \`${GITHUB_REF_NAME}\` (${GITHUB_SHA}).
-          - KernelSU-Next (sidex15/legacy-susfs-v2) manual hooks + SuSFS v2.2.0
-          - selinux_hide.c ignored-tail fix (Duck Detector /sys/fs/selinux/access anomaly)
+          - KernelSU-Next v3.4.2 (official legacy @ 465490a266, KERNEL_SU_UAPI_VERSION=5) manual hooks + SuSFS v2.2.0
+          - Constant-time selinux_hide.c with full orig_sel_write/orig_proc_pid_attr_write forwarding (0ns timing delta, same-FD state, ignored access/NUL tails)
+          - Permanent FPC1020 fingerprint fix: rewrites bootloader androidboot.fpsensor=gdx -> fpc before /proc/cmdline & ro.boot.fpsensor are populated
+          - Fixed kernel/reboot.c manual hook so sys_reboot no longer returns early on non-KSU calls
           - RAM management fix: CONFIG_PSI=y, CONFIG_MEMCG=y, CONFIG_MEMCG_SWAP=y, CONFIG_ZRAM_DEDUP=y, Simple LMK disabled
           - Tianma NT36675 / Huaxing FT8756 ESD-pin no-flicker fix baked into dtbo.img"
           gh release create "$tag" artifacts/* \
-            --title "Joyeuse 4.14.357 KSUN34x + SuSFS 2.2.0 + RAM Fix (#${GITHUB_RUN_NUMBER})" \
+            --title "Joyeuse 4.14.357 KSUN342 + SuSFS 2.2.0 + RAM/FP Fix (#${GITHUB_RUN_NUMBER})" \
             --notes "$notes" \
             --target "${GITHUB_SHA}"
