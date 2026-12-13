@@ -1,0 +1,49 @@
+name: Joyeuse Android 17 Linux 6.12 EROFS
+on:
+  push:
+    branches: [joyeuse-gki-6.12-a17]
+    paths: ['gki612/**', '.github/workflows/joyeuse-612.yml']
+permissions:
+  contents: read
+jobs:
+  board:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+      XDG_CACHE_HOME: ${{ github.workspace }}/.work/cache
+      ARCH: arm64
+      LLVM: '1'
+    steps:
+      - name: Read integration inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          for item in verify.py source.lock; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/gki612/$item?ref=$GITHUB_SHA" > "$item"
+          done
+      - name: Fetch exact Android Common Kernel on GitHub runner
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          remote=https://android.googlesource.com/kernel/common
+          git ls-remote --heads "$remote" refs/heads/android17-6.12 refs/heads/android16-6.12 refs/heads/android17-6.18 > branches
+          while read -r rev name; do echo "::notice::$name $rev"; done <branches
+          git init -q common
+          git -C common fetch --no-tags --depth=1 "$remote" "$(cat source.lock)"
+          git -C common checkout --quiet --detach FETCH_HEAD
+          test "$(git -C common rev-parse HEAD)" = "$(cat source.lock)"
+      - name: Build GKI configuration and actual Joyeuse device tree
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          mkdir -p packages
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get update -qq
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/packages" install -y --no-install-recommends device-tree-compiler flex bison libelf-dev libssl-dev bc lld
+          make -C common O="$TMPDIR/out" gki_defconfig
+          make -C common O="$TMPDIR/out" -j4 qcom/sm7125-xiaomi-joyeuse.dtb
+          python3 -B verify.py
