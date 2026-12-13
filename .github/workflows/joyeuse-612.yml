@@ -23,8 +23,11 @@ jobs:
         run: |
           mkdir -p "$TMPDIR"
           cd "$TMPDIR"
-          for item in verify.py source.lock; do
+          for item in verify.py source.lock erofs.py vendor.config; do
             gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/gki612/$item?ref=$GITHUB_SHA" > "$item"
+          done
+          for item in candidates.json scan.py; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/joyeuse/donor/$item?ref=$GITHUB_SHA" > "$item"
           done
       - name: Fetch exact Android Common Kernel on GitHub runner
         shell: bash
@@ -47,3 +50,24 @@ jobs:
           make -C common O="$TMPDIR/out" gki_defconfig
           make -C common O="$TMPDIR/out" -j4 qcom/sm7125-xiaomi-joyeuse.dtb
           python3 -B verify.py
+      - name: Match native EROFS codecs to Android 17 OTA
+        run: |
+          cd "$TMPDIR"
+          python3 -Bu erofs.py
+      - name: Compile early Qualcomm driver objects in a separate build tree
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          mkdir -p vendor
+          common/scripts/kconfig/merge_config.sh -m -O vendor out/.config vendor.config
+          make -C common O="$TMPDIR/vendor" olddefconfig
+          while read -r line; do
+            if [[ "$line" == CONFIG_* ]] && ! grep -Fxq "$line" vendor/.config; then
+              echo "::warning::Requested $line resolved differently"
+            fi
+          done < vendor.config
+          for sym in SC_GCC_7180 PINCTRL_SC7180 INTERCONNECT_QCOM_SC7180 PHY_QCOM_QMP_UFS SCSI_UFS_QCOM; do
+            grep -Ex "CONFIG_${sym}=[ym]" vendor/.config
+          done
+          make -C common -j4 O="$TMPDIR/vendor" drivers/clk/qcom/gcc-sc7180.o drivers/pinctrl/qcom/pinctrl-sc7180.o drivers/interconnect/qcom/sc7180.o drivers/phy/qualcomm/phy-qcom-qmp-ufs.o drivers/ufs/host/ufs-qcom.o
+          echo '::notice::Compiled five ARM64 driver objects. Module linkage and device probes pending.'

@@ -4,6 +4,8 @@ Extend the useful life of the Redmi Note 9 Pro Global (joyeuse, SM7125) while pr
 
 ## Phase 1 — HyperOS 4
 
+Keep system, system_ext, product and mi_ext as compressed EROFS. Preserve Android labels, capabilities, file identities and verified-boot metadata when repacking. Keep existing userdata and metadata filesystems intact. EXT4 conversion is no longer the release path. The reference 4.14 kernel cannot mount these images directly, so kernel work proceeds before ROM assembly. Do not modernize or spoof 4.14.
+
 [Verified Redmi Note 17 Pro image sizes and compatibility findings](../joyeuse/donor/RESULTS.md)
 
 ### Establish the baseline
@@ -12,7 +14,7 @@ Extend the useful life of the Redmi Note 9 Pro Global (joyeuse, SM7125) while pr
 - [ ] Use [Gxter run 20](https://github.com/dtnpz/kernel_xiaomi_sm6250/releases/tag/gxt-4.14.357-ksun34x-susfs220-ramfix-run-20) as a source reference. Its build script applies the 4.14.357 delta. Leave 4.14 unchanged.
 - [ ] Review [existing Android 16 port](https://github.com/dtnpz/joyeuse-hyperos3-a16-port/tree/a44c0ffa78ddf19461d2ab198d43df4bc6f704ab). Its creek HyperOS 3 donor and stock Android 12 target are separate references.
 - [ ] Verify Redmi Note 17 Pro or another Snapdragon donor by exact build, SHA-256 and image metadata. Xiaomi 15 is a candidate only. Compare Android version, VINTF framework and kernel requirements, ABI, page sizes, partition budgets, SELinux and package signing lineage.
-- [ ] Adapt system, system_ext and product to Joyeuse. Keep Joyeuse vendor, ODM, boot chain, radio, firmware and calibration. Record incompatible interfaces for Phase 2. No 4.14 backport project or version spoofing.
+- [ ] Adapt system, system_ext, mi_ext and product to Joyeuse. Keep Joyeuse vendor, ODM, boot chain, radio, firmware and calibration. Record incompatible interfaces for Phase 2. No 4.14 backport project or version spoofing.
 
 ### Preserve modifications
 
@@ -31,9 +33,9 @@ The archived ZIP maps tomioka.img to boot, images/dtbo.img to dtbo and giyu.img 
 
 Require a verified backup and restore rehearsal before personal migration. Test encryption, Keymaster, Gatekeeper, user unlock, shared UIDs, settings databases, FUSE, app data, accounts, media and Island work profiles on a separate test installation. Verify rollback after database changes. Require explicit authorization before any device testing.
 
-## Phase 2 — Genuine GKI and long-term driver maintenance
+## Phase 2 — Android 17 with Linux 6.12 GKI and native EROFS
 
-Compare 6.1, 6.6 and 6.12 Android common kernel branches against module requirements and the bootloader. Keep device modules separate. Validate KMI, early module loading, DTB selection, boot image layout and partition support. Use [SM7125 mainline](https://github.com/sm7125-mainline/linux) as a hardware reference.
+The single target for this port is HyperOS 4 Android 17 (SDK 37) with Linux 6.12. The Android common kernel baseline uses android16-6.12. Its name identifies the kernel interface generation. Android 17 remains the userspace target. Validate compatibility with the 202504 framework matrix, actual vendor target level and kernel configuration. Keep device modules separate. Validate KMI, early module loading, DTB selection, boot image layout and partition support. Use [SM7125 mainline](https://github.com/sm7125-mainline/linux) as a hardware reference.
 
 Map each Android service to HAL, driver, kernel interface and firmware. Reuse compatible code. Write missing drivers or HALs with documented interfaces, licenses and regression tests. Start with clocks, power, USB, UFS, encryption, display and touch. Then validate KGSL or DRM graphics, camera, ADSP audio, modem, sensors and biometrics. Record remaining proprietary dependencies.
 
