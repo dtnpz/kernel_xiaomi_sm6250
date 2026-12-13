@@ -35,6 +35,8 @@ Require a verified backup and restore rehearsal before personal migration. Test 
 
 ## Phase 2 — Android 17 with Linux 6.12 GKI and native EROFS
 
+The [6.12 integration branch](https://github.com/dtnpz/kernel_xiaomi_sm6250/tree/joyeuse-gki-6.12-a17/gki612) pins the full source commit. The [first hosted check](https://github.com/dtnpz/kernel_xiaomi_sm6250/actions/runs/49180273571) compiled the Joyeuse DTB and confirmed both board IDs. This is not physical boot validation.
+
 The single target for this port is HyperOS 4 Android 17 (SDK 37) with Linux 6.12. The Android common kernel baseline uses android16-6.12. Its name identifies the kernel interface generation. Android 17 remains the userspace target. Validate compatibility with the 202504 framework matrix, actual vendor target level and kernel configuration. Keep device modules separate. Validate KMI, early module loading, DTB selection, boot image layout and partition support. Use [SM7125 mainline](https://github.com/sm7125-mainline/linux) as a hardware reference.
 
 Map each Android service to HAL, driver, kernel interface and firmware. Reuse compatible code. Write missing drivers or HALs with documented interfaces, licenses and regression tests. Start with clocks, power, USB, UFS, encryption, display and touch. Then validate KGSL or DRM graphics, camera, ADSP audio, modem, sensors and biometrics. Record remaining proprietary dependencies.
