@@ -43,7 +43,7 @@ jobs:
           cd "$TMPDIR"
           mkdir -p packages
           sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get update -qq
-          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/packages" install -y --no-install-recommends device-tree-compiler flex bison libelf-dev libssl-dev bc lld dwarves libdw-dev libcap-dev cpio rsync zstd kmod
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/packages" install -y --no-install-recommends device-tree-compiler flex bison libelf-dev libssl-dev bc lld llvm clang dwarves libdw-dev libcap-dev cpio rsync zstd kmod
           make -C common O="$TMPDIR/out" gki_defconfig
           make -C common O="$TMPDIR/out" -j4 qcom/sm7125-xiaomi-joyeuse.dtb
           python3 -B verify.py
