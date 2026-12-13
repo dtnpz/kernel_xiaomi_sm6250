@@ -15,30 +15,48 @@ def notice(s):
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
         print(s + '\n', file=f)
 
+import io
+
+class Remote(io.RawIOBase):
+    def __init__(self, url, size):
+        self.url, self.size, self.pos = url, size, 0
+        self.base, self.buf = 0, b''
+
+    def seekable(self):
+        return True
+
+    def tell(self):
+        return self.pos
+
+    def seek(self, offset, whence=0):
+        self.pos = (0,self.pos,self.size)[whence]+offset
+        if self.pos < 0:
+            raise ValueError('negative position')
+        return self.pos
+
+    def read(self, n=-1):
+        start = self.pos
+        end = self.size if n < 0 else min(start+n, self.size)
+        if start >= end:
+            return b''
+        if not (self.base <= start and end <= self.base + len(self.buf)):
+            top = min(self.size, max(end, start+65536))
+            if top-start > 128 << 20:
+                raise ValueError('unexpected range size')
+            seq = f'{start}-{top-1}'
+            buf = subprocess.check_output(['curl','--proto','=https','-fsSL','--retry','2',
+                '--max-time','150','--max-filesize',str(top-start),'-D','headers',
+                '--range',seq,self.url])
+            if len(buf)!=top-start or f'content-range: bytes {seq}/{self.size}' not in Path('headers').read_text().lower():
+                raise ValueError('CDN returned the wrong range')
+            self.base, self.buf = start, buf
+        self.pos = end
+        return self.buf[start-self.base:end-self.base]
+
 def fetch(c):
-    file = Path('ota.zip')
     name = f"{c['code']}-ota_full-{c['build']}-user-17.0-{c['md5'][:10]}.zip"
-    for host in ['cdnorg.d.miui.com','bigota.d.miui.com','hugeota.d.miui.com']:
-        url = f"https://{host}/{c['build']}/{name}"
-        result = subprocess.run(['curl','--proto','=https','-fsSL','--connect-timeout','15',
-            '--speed-limit','100000','--speed-time','40','--max-time','650',
-            '-o',str(file),url])
-        if result.returncode:
-            notice(f'{host} curl exit {result.returncode}')
-            continue
-        if file.stat().st_size < 4_000_000_000:
-            notice(f'{host} incomplete response {file.stat().st_size} bytes')
-            continue
-        sha, md5 = hashlib.sha256(), hashlib.md5()
-        with file.open('rb') as f:
-            while chunk := f.read(8 << 20):
-                sha.update(chunk)
-                md5.update(chunk)
-        if md5.hexdigest() != c['md5']:
-            raise ValueError('OTA differs from pinned tracker MD5')
-        notice(f"{c['build']} bytes={file.stat().st_size} sha256={sha.hexdigest()}")
-        return file
-    raise RuntimeError('No complete Xiaomi OTA available')
+    notice(f"{c['build']} range inspection only. Whole archive digest pending.")
+    return Remote(f"https://cdnorg.d.miui.com/{c['build']}/{name}",c['bytes'])
 
 # Wire fields from Android update_engine/update_metadata.proto.
 def fields(data):
@@ -84,8 +102,9 @@ def first_block(f, start, part):
     raise ValueError('Missing first block')
 
 def scan(path, c):
-    with zipfile.ZipFile(path) as z, path.open('rb') as f:
+    with zipfile.ZipFile(path) as z, path as f:
         meta = z.read('META-INF/com/android/metadata').decode()
+        notice('OTA '+ ' '.join(x for x in meta.splitlines() if x.startswith(('post-sdk-level=', 'pre-device='))))
         if c['build'] not in meta or 'post-sdk-level=37' not in meta:
             raise ValueError('Unexpected Android build')
         info = z.getinfo('payload.bin')
