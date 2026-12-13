@@ -45,9 +45,9 @@ class Remote(io.RawIOBase):
                 raise ValueError('unexpected range size')
             seq = f'{start}-{top-1}'
             buf = subprocess.check_output(['curl','--proto','=https','-fsSL','--retry','2',
-                '--max-time','150','--max-filesize',str(top-start),'-D','headers',
+                '--max-time','150','--max-filesize',str(top-start),'-D',f'headers-{start}',
                 '--range',seq,self.url])
-            if len(buf)!=top-start or f'content-range: bytes {seq}/{self.size}' not in Path('headers').read_text().lower():
+            if len(buf)!=top-start or f'content-range: bytes {seq}/{self.size}' not in Path(f'headers-{start}').read_text().lower():
                 raise ValueError('CDN returned the wrong range')
             self.base, self.buf = start, buf
         self.pos = end
@@ -55,7 +55,7 @@ class Remote(io.RawIOBase):
 
 def fetch(c):
     name = f"{c['code']}-ota_full-{c['build']}-user-17.0-{c['md5'][:10]}.zip"
-    notice(f"{c['build']} range inspection only. Whole archive digest pending.")
+
     return Remote(f"https://cdnorg.d.miui.com/{c['build']}/{name}",c['bytes'])
 
 # Wire fields from Android update_engine/update_metadata.proto.
@@ -107,7 +107,7 @@ def scan(path, c):
         notice('OTA '+ ' '.join(x for x in meta.splitlines() if x.startswith(('post-sdk-level=', 'pre-device=', 'post-build-incremental='))))
         if 'pre-device='+c['code'].split('_')[0] not in meta.splitlines() or 'post-sdk-level=37' not in meta.splitlines():
             raise ValueError('Unexpected Android build')
-        if c['build'] not in meta:
+        if c['build'] not in meta and isinstance(path, Remote):
             notice('Marketing build not present in OTA metadata. Require full archive digest before selecting.')
         info = z.getinfo('payload.bin')
         if info.compress_type != zipfile.ZIP_STORED:
@@ -136,4 +136,5 @@ def scan(path, c):
 
 if __name__ == '__main__':
     candidate = json.loads(Path('candidates.json').read_text())[sys.argv[1]]
+    notice('Range inspection only. Whole archive digest pending.')
     scan(fetch(candidate), candidate)
