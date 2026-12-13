@@ -1,0 +1,72 @@
+name: Android 17 ACK 6.12 generic Image compile
+on:
+  push:
+    branches: [joyeuse-gki-6.12-a17]
+    paths: ['gki612/source.lock', '.github/workflows/joyeuse-image.yml']
+permissions:
+  contents: read
+jobs:
+  board:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+      XDG_CACHE_HOME: ${{ github.workspace }}/.work/cache
+      ARCH: arm64
+      LLVM: '1'
+    steps:
+      - name: Read integration inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          for item in verify.py source.lock; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/gki612/$item?ref=$GITHUB_SHA" > "$item"
+          done
+      - name: Fetch exact Android Common Kernel on GitHub runner
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          remote=https://android.googlesource.com/kernel/common
+          git ls-remote --heads "$remote" refs/heads/android17-6.12 refs/heads/android16-6.12 refs/heads/android17-6.18 > branches
+          while read -r rev name; do echo "::notice::$name $rev"; done <branches
+          git init -q common
+          git -C common fetch --no-tags --depth=1 "$remote" "$(cat source.lock)"
+          git -C common checkout --quiet --detach FETCH_HEAD
+          test "$(git -C common rev-parse HEAD)" = "$(cat source.lock)"
+      - name: Build GKI configuration and actual Joyeuse device tree
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          mkdir -p packages
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get update -qq
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/packages" install -y --no-install-recommends device-tree-compiler flex bison libelf-dev libssl-dev bc lld dwarves libdw-dev libcap-dev cpio rsync zstd kmod
+          make -C common O="$TMPDIR/out" gki_defconfig
+          make -C common O="$TMPDIR/out" -j4 qcom/sm7125-xiaomi-joyeuse.dtb
+          python3 -B verify.py
+      - name: Compile unmodified generic ARM64 image and verify compression
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          make -C common O="$TMPDIR/out" -j"$(nproc)" Image.gz > kernel.log 2>&1 || { tail -100 kernel.log; exit 1; }
+          cd out
+          gzip -t arch/arm64/boot/Image.gz
+          gzip -dc arch/arm64/boot/Image.gz | cmp - arch/arm64/boot/Image
+          grep -q '^CONFIG_EROFS_FS=y' .config
+          grep -q ' erofs_.*' System.map
+          mkdir -p "$GITHUB_WORKSPACE/evidence"
+          cp .config "$GITHUB_WORKSPACE/evidence/gki.config"
+          cp include/config/kernel.release arch/arm64/boot/Image.gz arch/arm64/boot/dts/qcom/sm7125-xiaomi-joyeuse.dtb "$GITHUB_WORKSPACE/evidence/"
+          cd "$GITHUB_WORKSPACE/evidence"
+          echo 'Engineering outputs only. Generic kernel and reference DTB. No Joyeuse boot image or vendor modules. Do not flash.' > README.txt
+          sha256sum Image.gz *.dtb gki.config kernel.release > SHA256SUMS
+          echo "::notice::Generic Image.gz $(cat kernel.release) $(sha256sum Image.gz)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: generic-6.12-engineering-only-do-not-flash
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 7
