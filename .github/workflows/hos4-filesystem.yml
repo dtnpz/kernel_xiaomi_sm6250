@@ -1,0 +1,53 @@
+name: Joyeuse filesystem round trip
+on:
+  push:
+    branches: [hos4-port]
+    paths: ['.github/workflows/hos4-filesystem.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+    steps:
+      - name: Build pinned erofs-utils v1.9.4 on runner
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          mkdir tools
+          curl --proto '=https' -fsSL https://codeload.github.com/erofs/erofs-utils/tar.gz/f36cadb5c563995ab3aa8572a60ed6b721b9557d | tar -xzC tools --strip-components=1
+          cd tools
+          ./autogen.sh
+          ./configure --disable-fuse --disable-lzma
+          make -j2
+      - name: Check compressed fixture, symlink, modes, bytes and extended attribute
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          mkdir -p source/bin
+          python3 - <<'PY'
+          import os
+          p = 'source/bin/probe'
+          with open(p, 'wb') as f:
+              f.write(bytes(range(256))*1024)
+          os.chmod(p, 0o755)
+          os.setxattr(p, 'user.fixture', b'joyeuse')
+          os.symlink('probe', 'source/bin/alias')
+          PY
+          tools/mkfs/mkfs.erofs -zlz4 sample.erofs source
+          tools/fsck/fsck.erofs --xattrs --extract=out sample.erofs
+          cmp source/bin/probe out/bin/probe
+          test "$(readlink out/bin/alias)" = probe
+          test -x out/bin/probe
+          mkfs.ext4 -q -d out -O ^orphan_file,^metadata_csum_seed -F sample.ext4 32M
+          e2fsck -fn sample.ext4
+          debugfs -R 'dump /bin/probe copy' sample.ext4
+          cmp source/bin/probe copy
+          debugfs -R 'stat /bin/probe' sample.ext4 | grep -E 'Mode: +0755'
+          debugfs -R 'stat /bin/alias' sample.ext4 | grep 'Fast link dest: "probe"'
+          debugfs -R 'ea_get /bin/probe user.fixture' sample.ext4 | grep joyeuse
+          echo '::notice::Synthetic EROFS to EXT4 passed bytes, mode, symlink, user xattr and e2fsck. Android labels and capabilities remain untested.'
