@@ -1,5 +1,14 @@
 {
   "config_sha256": "bf505599497f35bba815db3d42911eda7c7be86eecdb781abb7acff086e8c595",
   "installed_build": null,
-  "donor": null
+  "donor": {
+    "build": "OS4.0.7.0.XDQMIXM",
+    "sha256": "9be803b744214025f34dabff7f80472288e5e72b989b9a9c30d45cf16268d40b",
+    "filesystems": {
+      "system": "erofs",
+      "system_ext": "erofs",
+      "product": "erofs",
+      "mi_ext": "erofs"
+    }
+  }
 }

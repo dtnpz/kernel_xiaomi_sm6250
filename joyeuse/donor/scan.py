@@ -120,7 +120,7 @@ def scan(path, c):
         manifest = f.read(size)
         start = f.tell()+sig
         parts = {dict(fields(v))[1].decode():v for k,v in fields(manifest) if k==13}
-        total = 0
+        total = original = 0
         for name in ['system','system_ext','product'] + [x for x in ['mi_ext','vendor','odm'] if x in parts]:
             part = parts[name]
             length = dict(fields(dict(fields(part))[7]))[1]
@@ -130,8 +130,13 @@ def scan(path, c):
             notice(f'{name} {fs} {length} bytes')
             if name not in ('vendor','odm'):
                 total += length
+                if not isinstance(path, Remote):
+                    from measure import measure
+                    original += measure(f,start,part,name,dict(fields(manifest)).get(3,4096),fields,notice)
             if fs == 'unknown':
                 raise ValueError('Unknown filesystem')
+        if original:
+            notice(f'EROFS original file byte sum {original} (not EXT4 allocated size)')
         notice(f'Userspace before conversion {total} bytes excluding vendor and odm')
 
 if __name__ == '__main__':

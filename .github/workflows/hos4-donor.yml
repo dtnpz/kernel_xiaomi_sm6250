@@ -24,9 +24,22 @@ jobs:
         run: |
           mkdir -p "$TMPDIR"
           cd "$TMPDIR"
-          for item in candidates.json scan.py full.py; do
+          for item in candidates.json scan.py full.py measure.py; do
             gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/joyeuse/donor/$item?ref=$GITHUB_SHA" > "$item"
           done
+      - name: Build pinned erofs-utils v1.9.4 on runner
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          mkdir tools deps
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get update -qq
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/deps" install -y --no-install-recommends uuid-dev liblz4-dev libselinux1-dev libzstd-dev liblzma-dev libdeflate-dev
+          mkdir -p tools
+          curl --proto '=https' -fsSL https://codeload.github.com/erofs/erofs-utils/tar.gz/f36cadb5c563995ab3aa8572a60ed6b721b9557d | tar -xzC tools --strip-components=1
+          cd tools
+          ./autogen.sh
+          ./configure --disable-fuse
+          make -j2
       - name: Verify Xiaomi OTA and inspect userspace without flashing
         run: |
           cd "$TMPDIR"

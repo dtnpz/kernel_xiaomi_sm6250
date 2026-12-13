@@ -27,6 +27,8 @@ def verify(c):
             sha.update(data)
     if md5.hexdigest() != c['md5']:
         raise ValueError('OTA tracker digest mismatch')
+    if sha.hexdigest() != c['sha256']:
+        raise ValueError('Pinned archive SHA-256 mismatch')
     notice(f"Tracker MD5 matched {c['build']} SHA256={sha.hexdigest()}")
     scan(p.open('rb'), c)
 

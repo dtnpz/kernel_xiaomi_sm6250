@@ -23,7 +23,7 @@ def compare(cfg, donor):
     if not donor['build'].strip() or not re.fullmatch('[0-9a-f]{64}', donor['sha256']):
         raise ValueError('Invalid donor identity')
     issues = []
-    for part in ('system', 'system_ext', 'product'):
+    for part in ('system', 'system_ext', 'product', 'mi_ext'):
         fs = donor['filesystems'][part]
         if fs not in ('ext4', 'erofs'):
             issues.append(f'{part} filesystem unknown')
@@ -43,7 +43,7 @@ def test():
         raise AssertionError('Unexpected device accepted')
     cfg = config('CONFIG_EXT4_FS=y\nCONFIG_EROFS_FS=m\n# CONFIG_F2FS_FS is not set')
     assert cfg == {'EXT4_FS': 'y', 'EROFS_FS': 'm'}
-    parts = dict.fromkeys(('system', 'system_ext', 'product'), 'ext4')
+    parts = dict.fromkeys(('system', 'system_ext', 'product', 'mi_ext'), 'ext4')
     donor = {'filesystems': parts, 'sha256': 'a' * 64, 'build': 'fixture'}
     assert compare(cfg, None) and not compare(cfg, donor)
     parts['product'] = 'erofs'

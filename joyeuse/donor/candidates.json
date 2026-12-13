@@ -4,7 +4,8 @@
     "md5": "aeb4eb45fb12681afcbc5645e723018f",
     "device": "Redmi Note 17 Pro 5G / POCO X8 Global",
     "code": "iolite_global",
-    "bytes": 5913818256
+    "bytes": 5913818256,
+    "sha256": "9be803b744214025f34dabff7f80472288e5e72b989b9a9c30d45cf16268d40b"
   },
   "flourite": {
     "build": "OS4.0.9.0.XPREUXM",
