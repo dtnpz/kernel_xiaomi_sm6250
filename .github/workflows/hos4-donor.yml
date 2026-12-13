@@ -1,0 +1,33 @@
+name: Joyeuse donor image analysis
+on:
+  push:
+    branches: [hos4-port]
+    paths: ['joyeuse/donor/**', '.github/workflows/hos4-donor.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        donor: [iolite, flourite]
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+    steps:
+      - name: Read analysis code at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          for item in candidates.json scan.py; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/joyeuse/donor/$item?ref=$GITHUB_SHA" > "$item"
+          done
+      - name: Verify Xiaomi OTA and inspect userspace without flashing
+        run: |
+          cd "$TMPDIR"
+          python3 -Bu scan.py ${{ matrix.donor }}

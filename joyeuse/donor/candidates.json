@@ -1,0 +1,14 @@
+{
+  "iolite": {
+    "build": "OS4.0.7.0.XDQMIXM",
+    "md5": "aeb4eb45fb12681afcbc5645e723018f",
+    "device": "Redmi Note 17 Pro 5G / POCO X8 Global",
+    "code": "iolite_global"
+  },
+  "flourite": {
+    "build": "OS4.0.9.0.XPREUXM",
+    "md5": "353ed87d14fe605d67b34c3d39bc010a",
+    "device": "Redmi Note 15 Pro+ 5G / POCO M8 Pro 5G EEA",
+    "code": "flourite_eea_global"
+  }
+}
