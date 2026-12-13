@@ -18,3 +18,19 @@ The [synthetic round trip](https://github.com/dtnpz/kernel_xiaomi_sm6250/actions
 The [Gxter audit](https://github.com/dtnpz/kernel_xiaomi_sm6250/actions/runs/49171668309) found no EROFS support in the reference config. No donor here is cleared for flashing.
 
 The [full iolite download](https://github.com/dtnpz/kernel_xiaomi_sm6250/actions/runs/49173367943) matched the tracker MD5. The pinned SHA-256 is 9be803b744214025f34dabff7f80472288e5e72b989b9a9c30d45cf16268d40b. This establishes reproducibility, not OEM signature verification.
+
+## Full Android 17 measurement
+
+[Hosted run 49173787171](https://github.com/dtnpz/kernel_xiaomi_sm6250/actions/runs/49173787171) matched the pinned iolite SHA-256 and reconstructed each of the four images. Each image matched the SHA-256 in its payload manifest. The EROFS tool reported these original file sizes.
+
+| Image | Original file bytes |
+|---|---:|
+| system | 1112110769 |
+| system_ext | 1241228678 |
+| product | 5639029796 |
+| mi_ext | 1668037986 |
+| Total | 9660407229 |
+
+The 9.00 GiB logical total exceeds an 8 GiB super partition even before preserving vendor. Logical bytes are an estimate for repacking, not measured EXT4 allocation. Do not attempt a straight full-image conversion for release. Inventory product and mi_ext dependencies before proposing any reductions. Keep user data outside the partition budget.
+
+The framework matrices inspected declare 5.10.107 and 5.15.41 at level 7, 5.15.0 and 6.1.0 at level 8, 6.6.0 at 202404, 6.12.0 at 202504 and 6.18.0 at 202604. None of those declarations covers 4.14. This is a separate compatibility issue from filesystem support. Resolve actual vendor target level and kernel requirements with matched VINTF inputs before deciding a kernel path. Do not change version strings or skip compatibility checks.

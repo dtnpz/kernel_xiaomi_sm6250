@@ -4,6 +4,8 @@ Extend the useful life of the Redmi Note 9 Pro Global (joyeuse, SM7125) while pr
 
 ## Phase 1 — HyperOS 4
 
+[Verified Redmi Note 17 Pro image sizes and compatibility findings](../joyeuse/donor/RESULTS.md)
+
 ### Establish the baseline
 
 - [ ] Confirm installed build, kernel, DTBO, vendor, partition groups, available space and active modules using sanitized evidence. The archived ALLFIX package uses SuperPotato. A later report identifies Gxter. Neither proves what is installed now.
@@ -39,4 +41,4 @@ Track Android 11 through 18 separately. Mark each pairing unverified until physi
 
 ## GitHub preflight
 
-Changes under joyeuse/ on hos4-port run a read-only audit. After independently verifying donor metadata, set donor in joyeuse/inputs.json to an object containing build, sha256 and filesystems keyed by system, system_ext and product. Use lowercase filesystem names. Leave installed_build null pending verification. Passing this job never authorizes a flash.
+Changes under joyeuse/ on hos4-port run a read-only audit. After independently verifying donor metadata, set donor in joyeuse/inputs.json to an object containing build, sha256 and filesystems keyed by system, system_ext, product and mi_ext. Use lowercase filesystem names. Leave installed_build null pending verification. Passing this job never authorizes a flash.
