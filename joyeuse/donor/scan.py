@@ -104,9 +104,11 @@ def first_block(f, start, part):
 def scan(path, c):
     with zipfile.ZipFile(path) as z, path as f:
         meta = z.read('META-INF/com/android/metadata').decode()
-        notice('OTA '+ ' '.join(x for x in meta.splitlines() if x.startswith(('post-sdk-level=', 'pre-device='))))
-        if c['build'] not in meta or 'post-sdk-level=37' not in meta:
+        notice('OTA '+ ' '.join(x for x in meta.splitlines() if x.startswith(('post-sdk-level=', 'pre-device=', 'post-build-incremental='))))
+        if 'pre-device='+c['code'].split('_')[0] not in meta.splitlines() or 'post-sdk-level=37' not in meta.splitlines():
             raise ValueError('Unexpected Android build')
+        if c['build'] not in meta:
+            notice('Marketing build not present in OTA metadata. Require full archive digest before selecting.')
         info = z.getinfo('payload.bin')
         if info.compress_type != zipfile.ZIP_STORED:
             raise ValueError('Compressed payload')
