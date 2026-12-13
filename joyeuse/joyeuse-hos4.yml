@@ -1,0 +1,36 @@
+name: Joyeuse HyperOS 4 preflight
+on:
+  push:
+    branches: [hos4-port]
+    paths: ['joyeuse/**', '.github/workflows/joyeuse-hos4.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+    steps:
+      - name: Read source inputs and pinned release config
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          base="repos/$GITHUB_REPOSITORY"
+          fetch() {
+            gh api -H 'Accept: application/vnd.github.raw+json' "$base/contents/$1?ref=$GITHUB_SHA" > "$TMPDIR/${1##*/}"
+          }
+          fetch joyeuse/audit.py
+          fetch joyeuse/inputs.json
+          fetch arch/arm64/boot/dts/qcom/joyeuse-atoll-ab-idp-overlay.dts
+          gh api -H 'Accept: application/octet-stream' "$base/releases/assets/839752216" > "$TMPDIR/REV187.config"
+      - name: Verify board identity and audit release options
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          python3 -B audit.py --self-test
+          python3 -B audit.py | tee -a "$GITHUB_STEP_SUMMARY"
+          while IFS= read -r line; do echo "::notice::$line"; done < findings.txt
