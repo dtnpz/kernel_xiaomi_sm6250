@@ -51,7 +51,7 @@ jobs:
         shell: bash
         run: |
           cd "$TMPDIR"
-          make -C common O="$TMPDIR/out" -j"$(nproc)" Image.gz > kernel.log 2>&1 || { tail -100 kernel.log; exit 1; }
+          make -C common O="$TMPDIR/out" -j"$(nproc)" -s Image.gz > kernel.log 2>&1 || { grep -Ei 'error|fatal|\*\*\*|not found|cannot |missing|No such file|undefined reference|failed' kernel.log | head -100 || true; tail -20 kernel.log; exit 1; }
           cd out
           gzip -t arch/arm64/boot/Image.gz
           gzip -dc arch/arm64/boot/Image.gz | cmp - arch/arm64/boot/Image
