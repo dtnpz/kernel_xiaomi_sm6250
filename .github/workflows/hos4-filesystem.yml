@@ -18,7 +18,14 @@ jobs:
         run: |
           mkdir -p "$TMPDIR"
           cd "$TMPDIR"
-          mkdir tools
+          mkdir tools deps
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get update -qq
+          apt-get download uuid-dev liblz4-dev liblz4-1 libuuid1 libselinux1-dev libpcre2-dev libzstd-dev libzstd1
+          for pkg in *.deb; do dpkg-deb -x "$pkg" deps; done
+          export PKG_CONFIG_PATH="$PWD/deps/usr/lib/x86_64-linux-gnu/pkgconfig"
+          export CFLAGS="-I$PWD/deps/usr/include"
+          export LDFLAGS="-L$PWD/deps/usr/lib/x86_64-linux-gnu"
+          mkdir -p tools
           curl --proto '=https' -fsSL https://codeload.github.com/erofs/erofs-utils/tar.gz/f36cadb5c563995ab3aa8572a60ed6b721b9557d | tar -xzC tools --strip-components=1
           cd tools
           ./autogen.sh
