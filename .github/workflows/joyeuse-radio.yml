@@ -1,0 +1,48 @@
+name: Android 17 radio matrix inventory
+on:
+  push:
+    branches: [hos4-port]
+    paths: ['radio17/**', '.github/workflows/joyeuse-radio.yml']
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        donor: [iolite]
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+    steps:
+      - name: Read analysis code at this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          for item in candidates.json full.py; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/joyeuse/donor/$item?ref=$GITHUB_SHA" > "$item"
+          done
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/radio17/scan.py?ref=$GITHUB_SHA" > scan.py
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/radio17/measure.py?ref=$GITHUB_SHA" > measure.py
+      - name: Build pinned erofs-utils v1.9.4 on runner
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          mkdir tools deps
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get update -qq
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/deps" install -y --no-install-recommends uuid-dev liblz4-dev libselinux1-dev libzstd-dev liblzma-dev libdeflate-dev
+          mkdir -p tools
+          curl --proto '=https' -fsSL https://codeload.github.com/erofs/erofs-utils/tar.gz/f36cadb5c563995ab3aa8572a60ed6b721b9557d | tar -xzC tools --strip-components=1
+          cd tools
+          ./autogen.sh
+          ./configure --disable-fuse
+          make -j2
+      - name: Verify Xiaomi OTA and inspect userspace without flashing
+        run: |
+          cd "$TMPDIR"
+          python3 -Bu full.py ${{ matrix.donor }}
