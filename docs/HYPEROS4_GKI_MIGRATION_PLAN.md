@@ -1,6 +1,6 @@
 # Joyeuse HyperOS 4 and GKI migration
 
-Extend the useful life of the Redmi Note 9 Pro Global (joyeuse, SM7125) while preserving the current Android 15 installation. Run development only on GitHub-hosted runners in project-local .work directories. Keep private phone data out of GitHub. No automatic flashing or phone changes.
+Extend the useful life of the Redmi Note 9 Pro Global (joyeuse, SM7125) while preserving the current Android 15 installation. Run development only on GitHub-hosted runners in project-local .work directories. Keep private phone data out of GitHub. Do not access or change the phone at all. No ADB, Fastboot, device checks, flashing, installations or reboots. Work only on GitHub-hosted runners.
 
 ## Phase 1 — HyperOS 4
 
@@ -31,7 +31,7 @@ Keep system, system_ext, product and mi_ext as compressed EROFS. Preserve Androi
 
 The archived ZIP maps tomioka.img to boot, images/dtbo.img to dtbo and giyu.img to super. Never infer data safety from the installer alone. Leave userdata, metadata and persist intact. No format fallback.
 
-Require a verified backup and restore rehearsal before personal migration. Test encryption, Keymaster, Gatekeeper, user unlock, shared UIDs, settings databases, FUSE, app data, accounts, media and Island work profiles on a separate test installation. Verify rollback after database changes. Require explicit authorization before any device testing.
+Require a verified backup and restore rehearsal before personal migration. Test encryption, Keymaster, Gatekeeper, user unlock, shared UIDs, settings databases, FUSE, app data, accounts, media and Island work profiles on a separate test installation. Verify rollback after database changes. Physical testing is outside the current scope.
 
 ## Phase 2 — Android 17 with Linux 6.12 GKI and native EROFS
 
