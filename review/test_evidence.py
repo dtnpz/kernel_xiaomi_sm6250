@@ -62,3 +62,30 @@ class Policy(unittest.TestCase):
         self.reject(change=lambda m:m['files']['system.img'].update(target='super'))
         self.reject(change=lambda m:m.update(commands=[]))
         self.reject(change=lambda m:m['files'].pop('mi_ext.img'))
+
+    def test_protected(self):
+        for target in ('gpt','abl','xbl','bootloader','recovery','radio','modem','firmware','persist','metadata','userdata','super','boot','dtbo','vbmeta'):
+            with self.subTest(target=target):
+                for k in e.NAMES:
+                    self.reject(kind=k, extra=target+'.img')
+                    self.reject(kind=k, change=lambda m:m.update(target=target))
+                    self.reject(kind=k, extra='/dev/block/by-name/'+target)
+
+    def test_operations(self):
+        for op in ('format','erase','wipe','resize','repartition','update_dynamic_partitions','run_program'):
+            with self.subTest(op=op):
+                self.reject(change=lambda m:m.update({op:True}))
+                self.reject(change=lambda m:m['files']['system.img'].update({op:'userdata'}))
+
+    def test_sizes_and_integrity(self):
+        for size in (-1,0,True,4097,2**64):
+            self.reject(change=lambda m:m['files']['system.img'].update(bytes=size))
+        self.reject(change=lambda m:m['files']['system.img'].update(sha256='0'*64))
+        self.reject(corrupt=lambda f:f.update({'system.img':bytes(4096)}))
+        self.reject(corrupt=lambda f:f.update({'product.img':bytes(100)}))
+        self.reject(kind='kernel',corrupt=lambda f:f.update({'Image.gz':bytes(5)}))
+        self.reject(kind='kernel',corrupt=lambda f:f.update({'joyeuse.dtb':bytes(39)}))
+        with patch.dict(e.CAP,framework=16383):
+            self.reject()
+        with self.assertRaises(zipfile.BadZipFile):
+            e.inspect_stream(io.BytesIO(fixture().getvalue()[:-20]))
