@@ -1,0 +1,29 @@
+name: Joyeuse offline evidence checks
+on:
+  push:
+    branches: [hos4-port]
+    paths: ['review/**', '.github/workflows/joyeuse-policy.yml']
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+    steps:
+      - name: Retrieve only the policy and tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          for name in evidence.py test_evidence.py; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/review/$name?ref=$GITHUB_SHA" > "$name"
+          done
+      - name: Exercise inert ZIPs in memory
+        run: |
+          cd "$TMPDIR"
+          python3 -B -m unittest -v test_evidence
