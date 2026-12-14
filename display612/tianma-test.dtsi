@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// D03.3 compile fixture only. Never include in a production board.
+// No regulator, reset, touch, backlight or bias policy is selected.
+&mdss_dsi0 {
+	status = "disabled";
+
+	panel@0 {
+		compatible = "tianma,nt36675";
+		reg = <0>;
+		status = "disabled";
+
+		port {
+			joyeuse_tianma_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	remote-endpoint = <&joyeuse_tianma_in>;
+	data-lanes = <0 1 2 3>;
+};
