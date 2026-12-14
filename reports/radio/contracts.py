@@ -26,7 +26,7 @@ def freeze(base,rows):
         package = 'android.hardware.radio.'+group
         numeric = set()
         for row in rows:
-            if row['package']==package and row['version']!='unspecified':
+            if row['format']=='aidl' and row['package']==package and row['version']!='unspecified':
                 bounds = list(map(int,row['version'].split('-')))
                 numeric.update(range(bounds[0],bounds[-1]+1))
         for ver in sorted(numeric):
