@@ -47,3 +47,11 @@ Supply names omit the -supply suffix. A dash means no direct reference found in 
 - UFS host VCC and VCCQ2 map to L19A and L12A. PHY analog and PLL map to L4A and L3C. The legacy L3C reference clock supply has no corresponding named property in the mirror board. Verify provider ownership and clock sequencing with the chosen driver. Confirm 600000 µA host load requests separately from voltage limits.
 - SD card L9C and L6C map to vmmc and vqmmc. USB HS shares L4A and uses L11A and L17A. Validate concurrent votes and suspend behavior before use.
 - Keep camera, Bluetooth, touch, display and audio consumers absent from the mirror table unresolved. Matching limits do not establish board stability or runtime enable order.
+
+## P01.2 • Staged provider check
+
+The [existing DT trace](https://github.com/dtnpz/kernel_xiaomi_sm6250/actions/runs/49214329156) confirms the four UFS supply mappings above. The [module build](https://github.com/dtnpz/kernel_xiaomi_sm6250/actions/runs/49214633686) shows qcom_rpmh imports cmd-db. Neither log enumerates the full PMIC chain with effective config and built-ins.
+
+[check_providers.py](check_providers.py) expects the effective .config and the staged lib/modules/<release> directory from the same build. It reads modules.builtin and modules.dep, checks eight provider outputs and combines symbol dependencies with conservative startup constraints. It rejects missing files, cycles and built-in consumers with modular prerequisites pending deferred-probe review. The GPIO and MPP outputs share a config flag. Building both does not establish that both probe on this board.
+
+The checker is unexecuted. Verify the exact Kbuild names on the locked revision, then evaluate the same staged tree as the KMI check. Probe order, electrical readiness and availability during early boot require separate evidence.

@@ -1,0 +1,13 @@
+# P04 • USB and recovery boundaries
+
+The [legacy controller](https://github.com/dtnpz/kernel_xiaomi_sm6250/blob/cefd48480222c42f5259d474328829eae4738414/arch/arm64/boot/dts/qcom/atoll-usb.dtsi) declares OTG. The [board override](https://github.com/dtnpz/kernel_xiaomi_sm6250/blob/cefd48480222c42f5259d474328829eae4738414/arch/arm64/boot/dts/qcom/cust-atoll-usb.dtsi) disables the QMP DP PHY and pairs QUSB with a placeholder PHY at high speed. Preserve this distinction when evaluating role changes.
+
+The [6.12 SoC mirror](https://github.com/aosp-mirror/kernel_common/blob/105b5745f1d771060aa9fb7f75821f69bb2298fd/arch/arm64/boot/dts/qcom/sc7180.dtsi) exposes the wrapper at a6f8800 and DWC3 at a600000 with apps_smmu stream 0x540. It references QUSB2 at 88e3000 and QMP USB3/DP at 88e8000. The [board](https://github.com/aosp-mirror/kernel_common/blob/105b5745f1d771060aa9fb7f75821f69bb2298fd/arch/arm64/boot/dts/qcom/sm7125-xiaomi-common.dtsi) enables both PHYs, selects UTMI as pipe clock and restricts DWC3 to peripheral high-speed. This overrides the SoC super-speed default. Verify L4A, L17A, L11A and L3C against the [rail review](POWER.md).
+
+No working Type-C role switch follows from this peripheral configuration. Keep host mode, cable orientation, VBUS sourcing, charger negotiation and suspend unverified. Require the actual port controller and connector linkage, separate charger ownership and compiled PHY and gadget support. Do not assume the enabled QMP node can be removed.
+
+## P04.2 recovery comparison
+
+The [OrangeFox recipe](https://github.com/AzyrRuthless/ofox_device_xiaomi_miatoll/blob/b98dce717502dbb778245003779ecd8f3ea4e6f6/BoardConfig.mk) chooses a prebuilt Image.gz, excludes default USB init, enables MTP and supplies androidboot.usbcontroller=a600000.dwc3. [Qualcomm init](https://github.com/AzyrRuthless/ofox_device_xiaomi_miatoll/blob/b98dce717502dbb778245003779ecd8f3ea4e6f6/recovery/root/init.recovery.qcom.rc) fixes sys.usb.controller to a600000.dwc3. [USB init](https://github.com/AzyrRuthless/ofox_device_xiaomi_miatoll/blob/b98dce717502dbb778245003779ecd8f3ea4e6f6/recovery/root/init.recovery.usb.rc) also consumes the boot property and handles ConfigFS and FunctionFS readiness.
+
+The DWC3 address agrees. The runtime UDC name is unknown. The 6.12 source node is usb@a600000, so verify the registered name and both property writers before assuming compatibility. Require independent evidence of DWC3, PHY, gadget, ConfigFS, FunctionFS and MTP support for both kernels. Boot and recovery each need their own device enumeration evidence. Bootloader fastboot availability remains a separate unknown.
