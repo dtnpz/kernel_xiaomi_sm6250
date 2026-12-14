@@ -1,0 +1,98 @@
+{
+  "source": "https://github.com/dtnpz/kernel_xiaomi_sm6250/blob/cefd48480222c42f5259d474328829eae4738414/arch/arm64/boot/dts/qcom/joyeuse-atoll-camera-sensor-idp.dtsi",
+  "slots": [
+    {
+      "slot": 0,
+      "role": "main",
+      "cci_device": 0,
+      "cci_master": 0,
+      "csiphy": 1,
+      "mclk": 1,
+      "roll": 90,
+      "yaw": 180,
+      "eeprom": "eeprom_rear",
+      "actuator": "actuator_rear",
+      "supplies": {
+        "cam_vana": "wide_ldo_avdd1_regulator",
+        "cam_vdig": "wide_ldo_dvdd_regulator",
+        "cam_vio": "pm6150_l13",
+        "cam_clk": "titan_top_gdsc",
+        "cam_v_custom1": "wide_ldo_avdd2_regulator",
+        "cam_v_custom2": "wide_ldo_dvdd2_regulator"
+      }
+    },
+    {
+      "slot": 1,
+      "role": "depth",
+      "cci_device": 1,
+      "cci_master": 0,
+      "csiphy": 2,
+      "mclk": 3,
+      "roll": 90,
+      "yaw": 180,
+      "eeprom": "eeprom_rear_depth",
+      "actuator": null,
+      "supplies": {
+        "cam_vio": "wide_ldo_avdd2_regulator",
+        "cam_vana": "depth_ldo_avdd_regulator",
+        "cam_clk": "titan_top_gdsc"
+      }
+    },
+    {
+      "slot": 2,
+      "role": "front",
+      "cci_device": 1,
+      "cci_master": 0,
+      "csiphy": 3,
+      "mclk": 0,
+      "roll": 270,
+      "yaw": 0,
+      "eeprom": "eeprom_front",
+      "actuator": null,
+      "supplies": {
+        "cam_vio": "pm6150_l13",
+        "cam_vana": "ultra_ldo_avdd_regulator",
+        "cam_vdig": "ultra_ldo_dvdd_regulator",
+        "cam_v_custom1": "wide_ldo_dvdd2_regulator",
+        "cam_v_custom2": "front_ldo_dvdd_regulator",
+        "cam_clk": "titan_top_gdsc"
+      }
+    },
+    {
+      "slot": 3,
+      "role": "ultrawide",
+      "cci_device": 0,
+      "cci_master": 1,
+      "csiphy": 0,
+      "mclk": 4,
+      "roll": 90,
+      "yaw": 180,
+      "eeprom": "eeprom_rear_ultra",
+      "actuator": null,
+      "supplies": {
+        "cam_vio": "pm6150_l13",
+        "cam_vana": "ultra_ldo_avdd_regulator",
+        "cam_vdig": "ultra_ldo_dvdd_regulator",
+        "cam_clk": "titan_top_gdsc"
+      }
+    },
+    {
+      "slot": 4,
+      "role": "macro",
+      "cci_device": 0,
+      "cci_master": 1,
+      "csiphy": 2,
+      "mclk": 2,
+      "roll": 90,
+      "yaw": 180,
+      "eeprom": "eeprom_rear_macro",
+      "actuator": "actuator_rear_macro",
+      "supplies": {
+        "cam_vio": "pm6150_l13",
+        "cam_vana": "ultra_ldo_avdd_regulator",
+        "cam_vdig": "ultra_ldo_dvdd_regulator",
+        "cam_clk": "titan_top_gdsc"
+      }
+    }
+  ]
+}
