@@ -1,0 +1,116 @@
+name: Joyeuse 6.12 vendor linkage report
+on:
+  push:
+    branches: [joyeuse-gki-6.12-a17]
+    paths: ['gki612/source.lock', 'gki612/vendor.config', '.github/workflows/joyeuse-link.yml']
+permissions:
+  contents: read
+jobs:
+  board:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+      XDG_CACHE_HOME: ${{ github.workspace }}/.work/cache
+      ARCH: arm64
+      LLVM: '1'
+    steps:
+      - name: Read integration inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          for item in verify.py source.lock vendor.config; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/gki612/$item?ref=$GITHUB_SHA" > "$item"
+          done
+      - name: Fetch exact Android Common Kernel on GitHub runner
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          remote=https://android.googlesource.com/kernel/common
+          git ls-remote --heads "$remote" refs/heads/android17-6.12 refs/heads/android16-6.12 refs/heads/android17-6.18 > branches
+          while read -r rev name; do echo "::notice::$name $rev"; done <branches
+          git init -q common
+          git -C common fetch --no-tags --depth=1 "$remote" "$(cat source.lock)"
+          git -C common checkout --quiet --detach FETCH_HEAD
+          test "$(git -C common rev-parse HEAD)" = "$(cat source.lock)"
+      - name: Build GKI configuration and actual Joyeuse device tree
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          mkdir -p packages
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get update -qq
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/packages" install -y --no-install-recommends device-tree-compiler flex bison libelf-dev libssl-dev bc lld llvm clang cmake pkg-config zlib1g-dev libdw-dev libcap-dev cpio rsync zstd kmod
+          mkdir -p dwarves/lib/bpf
+          curl -fsSL https://codeload.github.com/acmel/dwarves/tar.gz/4ef47f84324e925051a55de10f9a4f44ef1da844 | tar -xz -C dwarves --strip-components=1
+          curl -fsSL https://codeload.github.com/libbpf/libbpf/tar.gz/09b9e83102eb8ab9e540d36b4559c55f3bcdb95d | tar -xz -C dwarves/lib/bpf --strip-components=1
+          cmake -S dwarves -B pahole-build -DCMAKE_BUILD_TYPE=Release -DLIBBPF_EMBEDDED=ON
+          cmake --build pahole-build --target pahole -j4
+          export PATH="$TMPDIR/pahole-build:$PATH"
+          echo "$TMPDIR/pahole-build" >> "$GITHUB_PATH"
+          test "$(pahole --version)" = v1.29
+          make -C common O="$TMPDIR/out" gki_defconfig
+          make -C common O="$TMPDIR/out" -j4 qcom/sm7125-xiaomi-joyeuse.dtb
+          python3 -B verify.py
+          cp out/.config generic.config
+          common/scripts/kconfig/merge_config.sh -m -O out generic.config vendor.config
+          make -C common O="$TMPDIR/out" olddefconfig
+          grep -E '^CONFIG_(SCSI_UFS_QCOM|PHY_QCOM_QMP_UFS|ARM_SMMU|ZRAM|ZSMALLOC)=' out/.config
+      - name: Build one matching vendor configuration, kernel and modules
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          make -C common O="$TMPDIR/out" -j"$(nproc)" Image.gz modules > kernel.log 2>&1 &
+          build_pid=$!
+          while kill -0 "$build_pid" 2>/dev/null; do
+            printf 'Elapsed %ss | objects %s | latest command: ' "$SECONDS" "$(find out -type f -name '*.o' | wc -l)"
+            tail -1 kernel.log
+            sleep 60
+          done
+          wait "$build_pid" || { grep -Ei 'error|fatal|\*\*\*|not found|cannot |missing|No such file|undefined reference|failed' kernel.log | head -100 || true; tail -20 kernel.log; exit 1; }
+          cd out
+          grep -q "^CONFIG_DEBUG_INFO_BTF=y" .config
+          llvm-readelf -S vmlinux > sections.txt
+          grep -w BTF sections.txt
+          gzip -t arch/arm64/boot/Image.gz
+          gzip -dc arch/arm64/boot/Image.gz | cmp - arch/arm64/boot/Image
+          grep -q '^CONFIG_EROFS_FS=y' .config
+          grep -q ' erofs_.*' System.map
+          test -s Module.symvers
+          echo "::notice::ACK $(cat ../source.lock) release $(cat include/config/kernel.release) compiler $(clang --version | head -1)"
+          sha256sum .config Module.symvers arch/arm64/boot/Image.gz ../generic.config | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Stage modules offline and check dependencies
+        shell: bash
+        run: |
+          cd "$TMPDIR"
+          export INSTALL_MOD_PATH="$TMPDIR/staged"
+          make -C common O="$TMPDIR/out" INSTALL_MOD_STRIP=1 modules_install > install.log
+          release=$(cat out/include/config/kernel.release)
+          root="$INSTALL_MOD_PATH/lib/modules/$release"
+          depmod -b "$INSTALL_MOD_PATH" -e -E out/Module.symvers "$release" 2>modcheck.log
+          cat modcheck.log
+          if grep -Ei 'unknown symbol|disagrees about version|needs unknown|unresolved|cycle|dependency loop' modcheck.log; then exit 1; fi
+          test -s "$root/modules.dep"
+          for m in arm_smmu gcc_sc7180 pinctrl_sc7180 qnoc_sc7180 qcom_rpmh phy_qcom_qmp_ufs ufs_qcom zram zsmalloc; do
+            file=$(modinfo -b "$INSTALL_MOD_PATH" -k "$release" -F filename "$m")
+            test -f "$file"
+            test "$(modinfo -F vermagic "$file" | cut -d' ' -f1)" = "$release"
+            echo "::notice::$m imports $(modinfo -F depends "$file")"
+          done
+          python3 -B - "$root" <<'PY'
+          from graphlib import TopologicalSorter
+          from pathlib import Path
+          import sys
+          root = Path(sys.argv[1])
+          deps = {k:v.split() for k,v in (line.split(':',1) for line in (root/'modules.dep').read_text().splitlines())}
+          order = list(TopologicalSorter(deps).static_order())
+          if any(k not in deps or not (root/k).is_file() for k in order):
+              raise SystemExit('Incomplete module closure')
+          print('::notice::Staged module graph verified',len(order))
+          with open('order.txt','w') as f:
+              print(*order,sep='\n',file=f)
+          PY
+          cat order.txt >> "$GITHUB_STEP_SUMMARY"
