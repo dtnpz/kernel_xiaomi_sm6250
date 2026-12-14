@@ -97,5 +97,8 @@ if missing:
 print('::notice::K05.1 PM6150 L19/L12 host, PM6150 L4 and PM6150L L3 PHY verified')
 print('::notice::K05.2 '+' '.join(k+'='+cfg.get(k,'absent') for k in sorted(set(observed.values()))))
 gaps = [k for k in sorted(set(observed.values())) if cfg.get(k) not in ('y','m')]
+for key in ['ARM_SMMU_QCOM','QCOM_SCM','INTERCONNECT_QCOM_BCM_VOTER','INTERCONNECT_QCOM_RPMH']:
+    if cfg.get(key) not in ('y','m'):
+        gaps.append(key)
 if gaps:
     sys.exit('Unconfigured providers '+str(gaps))

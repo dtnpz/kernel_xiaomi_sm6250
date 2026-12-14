@@ -56,3 +56,5 @@ jobs:
           common/scripts/kconfig/merge_config.sh -m -O vendor out/.config vendor.config
           make -C common O="$TMPDIR/vendor" olddefconfig
           python3 -Bu trace.py
+          make -C common -j4 O="$TMPDIR/vendor" drivers/iommu/arm/arm-smmu/arm-smmu.o drivers/iommu/arm/arm-smmu/arm-smmu-qcom.o
+          echo '::notice::Generic and Qualcomm SMMU objects compiled'
