@@ -1,0 +1,31 @@
+name: Joyeuse display identity and timing audit
+on:
+  push:
+    branches: [joyeuse-gki-6.12-a17]
+    paths: ['panel612/**', '.github/workflows/panel-audit.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+    steps:
+      - name: Read downstream panel evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          root="repos/$GITHUB_REPOSITORY/contents"
+          for f in dsi-panel-nt36675-tianma-fhd-video.dtsi dsi-panel-ft8756-huaxing-fhd-video.dtsi touchscreen.dtsi; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "$root/arch/arm64/boot/dts/qcom/$f?ref=$GITHUB_SHA" > "$f"
+          done
+          gh api -H 'Accept: application/vnd.github.raw+json' "$root/panel612/identity.py?ref=$GITHUB_SHA" > identity.py
+      - name: Validate profiles without device access
+        run: |
+          cd "$TMPDIR"
+          python3 -B identity.py
