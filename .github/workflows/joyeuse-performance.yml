@@ -1,0 +1,35 @@
+name: Joyeuse performance evidence
+on:
+  push:
+    branches: [hos4-port]
+    paths: ['performance/**', '.github/workflows/joyeuse-performance.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+    steps:
+      - name: Fetch pinned config evidence on the hosted runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          repo="repos/$GITHUB_REPOSITORY"
+          gh api -H 'Accept: application/vnd.github.raw+json' "$repo/contents/performance/check.py?ref=$GITHUB_SHA" > check.py
+          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/839752216" > legacy.config
+          gh api "$repo/actions/artifacts/16706475624/zip" > build.zip
+          echo 'bf505599497f35bba815db3d42911eda7c7be86eecdb781abb7acff086e8c595  legacy.config' | sha256sum -c -
+          echo 'c861685ee80116ace56f5cdc889306f297b07a435153452044b90eedcdc1dbf2  build.zip' | sha256sum -c -
+          unzip -p build.zip gki.config > gki.config
+      - name: Compare memory options and verify synthetic regression cases
+        run: |
+          cd "$TMPDIR"
+          python3 -B check.py --test
+          python3 -B check.py --config
