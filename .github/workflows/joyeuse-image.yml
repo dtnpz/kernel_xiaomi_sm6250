@@ -43,7 +43,15 @@ jobs:
           cd "$TMPDIR"
           mkdir -p packages
           sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get update -qq
-          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/packages" install -y --no-install-recommends device-tree-compiler flex bison libelf-dev libssl-dev bc lld llvm clang dwarves libdw-dev libcap-dev cpio rsync zstd kmod
+          sudo env TMPDIR="$TMPDIR" TMP="$TMP" TEMP="$TEMP" apt-get -o Dir::Cache::archives="$TMPDIR/packages" install -y --no-install-recommends device-tree-compiler flex bison libelf-dev libssl-dev bc lld llvm clang cmake pkg-config zlib1g-dev libdw-dev libcap-dev cpio rsync zstd kmod
+          mkdir -p dwarves/lib/bpf
+          curl -fsSL https://codeload.github.com/acmel/dwarves/tar.gz/4ef47f84324e925051a55de10f9a4f44ef1da844 | tar -xz -C dwarves --strip-components=1
+          curl -fsSL https://codeload.github.com/libbpf/libbpf/tar.gz/09b9e83102eb8ab9e540d36b4559c55f3bcdb95d | tar -xz -C dwarves/lib/bpf --strip-components=1
+          cmake -S dwarves -B pahole-build -DCMAKE_BUILD_TYPE=Release -DLIBBPF_EMBEDDED=ON
+          cmake --build pahole-build --target pahole -j4
+          export PATH="$TMPDIR/pahole-build:$PATH"
+          echo "$TMPDIR/pahole-build" >> "$GITHUB_PATH"
+          test "$(pahole --version)" = v1.29
           make -C common O="$TMPDIR/out" gki_defconfig
           make -C common O="$TMPDIR/out" -j4 qcom/sm7125-xiaomi-joyeuse.dtb
           python3 -B verify.py
@@ -60,6 +68,9 @@ jobs:
           done
           wait "$build_pid" || { grep -Ei 'error|fatal|\*\*\*|not found|cannot |missing|No such file|undefined reference|failed' kernel.log | head -100 || true; tail -20 kernel.log; exit 1; }
           cd out
+          grep -q "^CONFIG_DEBUG_INFO_BTF=y" .config
+          llvm-readelf -S vmlinux > sections.txt
+          grep -w BTF sections.txt
           gzip -t arch/arm64/boot/Image.gz
           gzip -dc arch/arm64/boot/Image.gz | cmp - arch/arm64/boot/Image
           grep -q '^CONFIG_EROFS_FS=y' .config
