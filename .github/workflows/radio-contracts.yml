@@ -1,0 +1,31 @@
+name: Android 17 dual SIM and radio callback contracts
+on:
+  push:
+    branches: [hos4-port]
+    paths: ['reports/radio/**', '.github/workflows/radio-contracts.yml']
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      TMPDIR: ${{ github.workspace }}/.work
+      TMP: ${{ github.workspace }}/.work
+      TEMP: ${{ github.workspace }}/.work
+    steps:
+      - name: Read the matrix inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$TMPDIR"
+          cd "$TMPDIR"
+          for f in legacy.csv dated.csv contracts.py; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/reports/radio/$f?ref=$GITHUB_SHA" > "$f"
+          done
+      - name: Compare the two-slot fixture with frozen reference interfaces
+        run: |
+          cd "$TMPDIR"
+          mkdir api
+          curl --proto '=https' -fsSL https://codeload.github.com/LineageOS/android_hardware_interfaces/tar.gz/a0221f11248a924532444fc7de85d41998b9fe1e | tar -xzC api --strip-components=4 --wildcards '*/radio/aidl/aidl_api/*'
+          python3 -Bu contracts.py
