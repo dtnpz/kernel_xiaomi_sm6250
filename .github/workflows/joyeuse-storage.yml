@@ -27,6 +27,7 @@ jobs:
             gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/gki612/$item?ref=$GITHUB_SHA" > "$item"
           done
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/storage612/trace.py?ref=$GITHUB_SHA" > trace.py
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/storage612/order.py?ref=$GITHUB_SHA" > order.py
       - name: Fetch exact Android Common Kernel on GitHub runner
         shell: bash
         run: |
@@ -56,5 +57,6 @@ jobs:
           common/scripts/kconfig/merge_config.sh -m -O vendor out/.config vendor.config
           make -C common O="$TMPDIR/vendor" olddefconfig
           python3 -Bu trace.py
+          python3 -Bu order.py
           make -C common -j4 O="$TMPDIR/vendor" drivers/iommu/arm/arm-smmu/arm-smmu.o drivers/iommu/arm/arm-smmu/arm-smmu-qcom.o
           echo '::notice::Generic and Qualcomm SMMU objects compiled'
