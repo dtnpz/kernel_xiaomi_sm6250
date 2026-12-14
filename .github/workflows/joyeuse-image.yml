@@ -51,7 +51,14 @@ jobs:
         shell: bash
         run: |
           cd "$TMPDIR"
-          make -C common O="$TMPDIR/out" -j"$(nproc)" -s Image.gz > kernel.log 2>&1 || { grep -Ei 'error|fatal|\*\*\*|not found|cannot |missing|No such file|undefined reference|failed' kernel.log | head -100 || true; tail -20 kernel.log; exit 1; }
+          make -C common O="$TMPDIR/out" -j"$(nproc)" Image.gz > kernel.log 2>&1 &
+          build_pid=$!
+          while kill -0 "$build_pid" 2>/dev/null; do
+            printf 'Elapsed %ss | objects %s | latest command: ' "$SECONDS" "$(find out -type f -name '*.o' | wc -l)"
+            tail -1 kernel.log
+            sleep 60
+          done
+          wait "$build_pid" || { grep -Ei 'error|fatal|\*\*\*|not found|cannot |missing|No such file|undefined reference|failed' kernel.log | head -100 || true; tail -20 kernel.log; exit 1; }
           cd out
           gzip -t arch/arm64/boot/Image.gz
           gzip -dc arch/arm64/boot/Image.gz | cmp - arch/arm64/boot/Image
